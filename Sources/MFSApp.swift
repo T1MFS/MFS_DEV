@@ -130,6 +130,7 @@ struct MFSApp: App {
             .onChange(of: selectedSection) { _, section in trace("Tab", section.rawValue) }
             .onChange(of: glucoseFeed.readings.last?.date) { _, date in
                 guard date != nil else { return }
+                if let reading = glucoseFeed.readings.last { SafetyAlertsStore.shared.check(reading) }
                 Task { await biometricStream.readingArrived() }
             }
             .onChange(of: foodStore.food?.id) { _, id in
@@ -201,6 +202,7 @@ private struct ManageView: View {
     @State private var showStream = false
     @State private var showLog = false
     @State private var showLogs = false
+    @State private var showLimits = false
     @State private var showTroubleshooting = false
     @State private var confirmLog = false
     @EnvironmentObject private var database: RecordDatabase
@@ -266,7 +268,7 @@ private struct ManageView: View {
                     Button("Insulin profiles") { trace("Menu", "Insulin profiles"); showProfiles = true }
                     Button("Service connections") { trace("Menu", "Service connections"); showServices = true }
                     Button("Biometric stream") { trace("Menu", "Biometric stream"); showStream = true }
-                    Button("Safety limits") {}.disabled(true)
+                    Button("Safety limits") { trace("Menu", "Safety limits"); showLimits = true }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -282,6 +284,7 @@ private struct ManageView: View {
         .sheet(isPresented: $showTroubleshooting) { NavigationStack { DigitalMeTroubleshootingView() } }
         .sheet(isPresented: $showDevices) { ConnectDevicesView() }
         .sheet(isPresented: $showProfiles) { InsulinProfilesView() }
+        .sheet(isPresented: $showLimits) { SafetyLimitsView() }
         .sheet(isPresented: $showServices) { ServiceConnectionsView() }
         .sheet(isPresented: $showStream) { BiometricStreamView() }
     }

@@ -27,6 +27,9 @@ struct InsulinProfile: Identifiable, Codable, Equatable {
     var name: String
     var isMain = false
     var segments: [ProfileSegment]
+    /// Pump limits, entered once here and used wherever a pod is paired. nil until entered.
+    var maxBasalUnitsPerHour: Double? = nil
+    var maxBolusUnits: Double? = nil
 
     var sortedSegments: [ProfileSegment] { segments.sorted { $0.startMinute < $1.startMinute } }
 

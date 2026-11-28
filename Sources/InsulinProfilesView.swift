@@ -112,6 +112,14 @@ private struct ProfileEditor: View {
                 } footer: {
                     Text("Each frame runs until the next one starts; the last wraps past midnight. Basal is units per hour. Sensitivity is how many mg/dl one unit lowers glucose. Enter your own values.")
                 }
+                Section {
+                    optionalNumberField("Maximum bolus", value: $profile.maxBolusUnits, unit: "u")
+                    optionalNumberField("Maximum basal", value: $profile.maxBasalUnitsPerHour, unit: "u/h")
+                } header: {
+                    Text("Pump limits")
+                } footer: {
+                    Text("Saved with the profile and used when a pod is paired, so you do not enter them again. Multiples of 0.05.")
+                }
                 if !profile.issues.isEmpty {
                     Section { ForEach(profile.issues, id: \.self) { Text($0).font(.footnote).foregroundStyle(.red) } }
                 }
@@ -150,6 +158,70 @@ private struct ProfileEditor: View {
             TextField("Not set", value: value, format: .number)
                 .keyboardType(.decimalPad)
                 .textFieldStyle(.roundedBorder)
+        }
+    }
+}
+
+/// Maximum bolus and maximum basal, editable at any time. They live on the main insulin profile, which pod pairing reads.
+struct SafetyLimitsView: View {
+    @EnvironmentObject private var store: InsulinProfileStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var maxBolus: Double?
+    @State private var maxBasal: Double?
+    @ObservedObject private var alerts = SafetyAlertsStore.shared
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    limitField("Maximum bolus", value: $maxBolus, unit: "u")
+                    limitField("Maximum basal", value: $maxBasal, unit: "u/h")
+                } header: {
+                    Text("Insulin")
+                } footer: {
+                    Text("Saved on your main insulin profile and used the next time a pod is paired. An active pod keeps the limits it was paired with; change those in Connect devices > Pod settings.")
+                }
+                Section {
+                    Toggle("Glucose alerts", isOn: $alerts.settings.alertsEnabled)
+                        .onChange(of: alerts.settings.alertsEnabled) { _, on in if on { alerts.requestPermission() } }
+                    limitField("Urgent low", value: $alerts.settings.urgentLowMgdl, unit: "mg/dl")
+                    limitField("Low", value: $alerts.settings.lowMgdl, unit: "mg/dl")
+                    limitField("High", value: $alerts.settings.highMgdl, unit: "mg/dl")
+                    Stepper("Repeat every \(alerts.settings.repeatMinutes) min", value: $alerts.settings.repeatMinutes, in: 5...120, step: 5)
+                    if let problem = alerts.settings.problem { Text(problem).font(.footnote).foregroundStyle(.red) }
+                } header: {
+                    Text("Glucose alerts")
+                } footer: {
+                    Text("A notification when a reading reaches a threshold you enter; leave one blank to skip it. Alerts only fire while the app is receiving readings, so do not rely on them as your only alarm.")
+                }
+            }
+            .navigationTitle("Safety limits")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear { maxBolus = store.main.maxBolusUnits; maxBasal = store.main.maxBasalUnitsPerHour }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        var main = store.main
+                        main.maxBolusUnits = maxBolus
+                        main.maxBasalUnitsPerHour = maxBasal
+                        store.save(main)
+                        trace("Saved", "Safety limits")
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+
+    private func limitField(_ title: String, value: Binding<Double?>, unit: String) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 4) {
+                TextField("Not set", value: value, format: .number)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                Text(unit).foregroundStyle(.secondary)
+            }
         }
     }
 }

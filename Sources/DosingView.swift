@@ -31,15 +31,48 @@ struct DosingSection: View {
             case .experimental: experimental
             }
         }
+        let recommendation = DosingSummary.recommendation(
+            mode: dosing.mode, food: foodStore.food, formula: formulaStore.formula,
+            profiles: profileStore, dosing: dosing, glucose: feed.readings.last,
+            iob: RecordedInsulinOnBoard(doses: actions.insulinDoses))
         Section("Recommendation") {
-            RecommendationView(recommendation: DosingSummary.recommendation(
-                mode: dosing.mode, food: foodStore.food, formula: formulaStore.formula,
-                profiles: profileStore, dosing: dosing, glucose: feed.readings.last,
-                iob: RecordedInsulinOnBoard(doses: actions.insulinDoses)))
+            RecommendationView(recommendation: recommendation)
+        }
+        Section {
+            LabeledContent("Dose to give") {
+                HStack(spacing: 4) {
+                    TextField(recommendation.bolusUnits.map { $0.formatted(.number.precision(.fractionLength(0...2))) } ?? "Enter",
+                              value: $dosing.doseOverride, format: .number.precision(.fractionLength(0...2)))
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 80)
+                    Text("u").foregroundStyle(.secondary)
+                }
+            }
+            if dosing.doseOverride != nil {
+                Button("Use the recommended dose") { trace("Tapped", "Use recommended dose"); dosing.doseOverride = nil }
+                    .font(.footnote)
+            }
+            if let message = doseWarning(for: dosing.chosenBolus(recommendation)) {
+                Text(message).font(.footnote).foregroundStyle(.red)
+            }
+        } header: {
+            Text("Dose")
+        } footer: {
+            Text("Type over the recommendation to change it, in any tab. This is the dose that is logged, shown in the footer and used in the glucose prediction. It resets when the meal or tab changes.")
         }
         Section {
             NavigationLink("Advanced: dose formula") { DoseFormulaView() }
         }
+    }
+
+    private func doseWarning(for units: Double?) -> String? {
+        guard let units else { return nil }
+        if units < 0 { return "A dose cannot be negative." }
+        if let limit = profileStore.main.maxBolusUnits, units > limit {
+            return "Above your maximum bolus of \(limit.formatted()) u (Manage > Safety limits)."
+        }
+        return nil
     }
 
     private var mealSpecific: some View {
@@ -58,7 +91,7 @@ struct DosingSection: View {
             }
             LabeledContent("Protein") {
                 numberField(foodNumber(foodStore.food?.totalProtein, fallback: "Protein"),
-                            Binding(get: { dosing.simpleProtein ?? (dosing.simpleCarbs == nil ? nil : dosing.simpleProtein) },
+                            Binding(get: { dosing.simpleProtein },
                                     set: { dosing.simpleProteinEntry = $0 }), unit: "p")
             }
             if foodStore.food != nil {
@@ -193,7 +226,8 @@ struct DosingFooter: View {
             }
             Divider()
             GridRow {
-                cell(unitsText(recommendation.bolusUnits), "Bolus", recommendation.isComplete ? "Recommended (u)" : "Incomplete (u)")
+                cell(unitsText(dosing.chosenBolus(recommendation)), "Bolus",
+                     dosing.doseOverride != nil ? "Your dose (u)" : (recommendation.isComplete ? "Recommended (u)" : "Incomplete (u)"))
                 cell(rateText(recommendation.enhancedBasalUnitsPerHour.map { $0 + (currentBasal ?? 0) } ?? currentBasal),
                      "Basal", recommendation.enhancedBasalUnitsPerHour == nil ? "Current rate (u/h)" : "Enhanced rate (u/h)")
                 cell(recommendation.enhancedBasalMinutes.map { "\($0) min" } ?? "—", "Enhanced for", "Basal boost length")

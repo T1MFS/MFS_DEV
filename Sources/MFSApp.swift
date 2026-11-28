@@ -205,6 +205,7 @@ private struct ManageView: View {
     @State private var showLimits = false
     @State private var showTroubleshooting = false
     @State private var confirmLog = false
+    @State private var doseError: String?
     @EnvironmentObject private var database: RecordDatabase
     @Query private var loggedMeals: [FoodEntry]
     @EnvironmentObject private var dosing: DosingStore
@@ -231,7 +232,7 @@ private struct ManageView: View {
                         LabeledContent("Servings", value: food.servings.formatted())
                     }
                     MacroPieChart(food: food)
-                    Button(alreadyLogged ? "Logged" : "Log dose", systemImage: "lock.doc") { trace("Tapped", "Log dose"); confirmLog = true }
+                    Button(alreadyLogged ? "Logged" : (DosingBuild.allowsDelivery ? "Dose and log" : "Log dose"), systemImage: "lock.doc") { trace("Tapped", "Log dose"); confirmLog = true }
                         .disabled(store.meal == nil || alreadyLogged)
                     LabeledContent("Total carbs", value: gramsText(food.totalCarbohydrates, unit: "c"))
                     LabeledContent("Net carbs", value: gramsText(food.netCarbohydrates, unit: "c"))
@@ -274,10 +275,21 @@ private struct ManageView: View {
                 }
             }
         }
-        .confirmationDialog("Lock this meal and the numbers shown into the dose log?", isPresented: $confirmLog, titleVisibility: .visible) {
-            Button("Log dose") { trace("Confirmed", "Log dose"); logMeal() }
+        .onChange(of: store.food?.id) { _, _ in dosing.doseOverride = nil }
+        .onChange(of: dosing.mode) { _, _ in dosing.doseOverride = nil }
+        .confirmationDialog(DosingBuild.allowsDelivery ? "Send \(unitsMessage) to the pod and log it?" : "Lock this meal and the numbers shown into the dose log?",
+                            isPresented: $confirmLog, titleVisibility: .visible) {
+            Button(DosingBuild.allowsDelivery ? "Dose and log" : "Log dose") {
+                trace("Confirmed", DosingBuild.allowsDelivery ? "Dose and log" : "Log dose")
+                Task { await logMeal() }
+            }
         } message: {
-            Text("The entry cannot be edited. Nothing is sent to a pump.")
+            Text(DosingBuild.allowsDelivery ? "The pod delivers this bolus now. The entry cannot be edited." : "The entry cannot be edited. Nothing is sent to a pump.")
+        }
+        .alert("Dose not sent", isPresented: Binding(get: { doseError != nil }, set: { if !$0 { doseError = nil } })) {
+            Button("OK") { doseError = nil }
+        } message: {
+            Text(doseError ?? "")
         }
         .sheet(isPresented: $showLog) { DoseLogView() }
         .sheet(isPresented: $showLogs) { NavigationStack { AllLogsView() } }
@@ -293,17 +305,52 @@ private struct ManageView: View {
 extension ManageView {
     fileprivate var alreadyLogged: Bool { loggedMeals.contains { $0.groupID == store.meal?.id } }
 
-    fileprivate func logMeal() {
+    fileprivate var unitsMessage: String {
+        guard let meal = store.meal else { return "no dose" }
+        let recommendation = DosingSummary.recommendation(
+            mode: dosing.mode, food: meal.combined, formula: formulaStore.formula, profiles: profileStore,
+            dosing: dosing, glucose: feed.readings.last, iob: RecordedInsulinOnBoard(doses: actions.insulinDoses))
+        return dosing.chosenBolus(recommendation).map { "\($0.formatted(.number.precision(.fractionLength(0...2)))) u" } ?? "no dose"
+    }
+
+    /// Logs the meal and, in a build with the dosing switch on, sends the chosen bolus to the pod first.
+    /// If the pod does not accept the dose, nothing is logged.
+    @MainActor
+    fileprivate func logMeal() async {
         guard let meal = store.meal else { return }
         let glucose = feed.readings.last
         let recommendation = DosingSummary.recommendation(
             mode: dosing.mode, food: meal.combined, formula: formulaStore.formula, profiles: profileStore,
             dosing: dosing, glucose: glucose, iob: RecordedInsulinOnBoard(doses: actions.insulinDoses))
+        let chosen = dosing.chosenBolus(recommendation)
+        var delivered: Double?
+        if DosingBuild.allowsDelivery, let chosen, chosen > 0 {
+            guard let limit = profileStore.main.maxBolusUnits else {
+                doseError = "Set a maximum bolus in Manage > Safety limits before dosing."
+                return
+            }
+            guard chosen <= limit else {
+                doseError = "\(chosen.formatted()) u is above your maximum bolus of \(limit.formatted()) u."
+                return
+            }
+            guard let omnipod = actions.omnipod else {
+                doseError = "No Omnipod DASH is connected."
+                return
+            }
+            do {
+                try await omnipod.deliverBolus(units: chosen, recommended: recommendation.bolusUnits)
+                delivered = chosen
+            } catch {
+                doseError = error.localizedDescription
+                return
+            }
+        }
         let snapshot = DosingSnapshot(
             glucoseMgdl: glucose?.milligramsPerDeciliter, profileName: profileStore.active.name,
             dosingMode: recommendation.mode.label, recommendedBolusUnits: recommendation.bolusUnits,
             enhancedBasalUnitsPerHour: recommendation.enhancedBasalUnitsPerHour,
-            enhancedBasalMinutes: recommendation.enhancedBasalMinutes, formula: formulaStore.formula)
+            enhancedBasalMinutes: recommendation.enhancedBasalMinutes, formula: formulaStore.formula,
+            chosenBolusUnits: chosen, deliveredBolusUnits: delivered)
         do {
             try database.logMeal(meal, mealTime: store.mealTime ?? Date(), dosing: snapshot)
         } catch {

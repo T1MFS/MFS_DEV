@@ -127,6 +127,7 @@ struct MFSApp: App {
                     serviceStore.logSecurity(["Biometric stream: \(change.summary) Sent under \(snapshot.level.shortLabel)."], for: connection.id, at: snapshot.checkedAt)
                 }
             }
+            .onChange(of: selectedSection) { _, section in trace("Tab", section.rawValue) }
             .onChange(of: glucoseFeed.readings.last?.date) { _, date in
                 guard date != nil else { return }
                 Task { await biometricStream.readingArrived() }
@@ -200,6 +201,7 @@ private struct ManageView: View {
     @State private var showStream = false
     @State private var showLog = false
     @State private var showLogs = false
+    @State private var showTroubleshooting = false
     @State private var confirmLog = false
     @EnvironmentObject private var database: RecordDatabase
     @Query private var loggedMeals: [FoodEntry]
@@ -227,7 +229,7 @@ private struct ManageView: View {
                         LabeledContent("Servings", value: food.servings.formatted())
                     }
                     MacroPieChart(food: food)
-                    Button(alreadyLogged ? "Logged" : "Log dose", systemImage: "lock.doc") { confirmLog = true }
+                    Button(alreadyLogged ? "Logged" : "Log dose", systemImage: "lock.doc") { trace("Tapped", "Log dose"); confirmLog = true }
                         .disabled(store.meal == nil || alreadyLogged)
                     LabeledContent("Total carbs", value: gramsText(food.totalCarbohydrates, unit: "c"))
                     LabeledContent("Net carbs", value: gramsText(food.netCarbohydrates, unit: "c"))
@@ -257,12 +259,13 @@ private struct ManageView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Dose log") { showLog = true }
-                    Button("Logs") { showLogs = true }
-                    Button("Connect devices") { showDevices = true }
-                    Button("Insulin profiles") { showProfiles = true }
-                    Button("Service connections") { showServices = true }
-                    Button("Biometric stream") { showStream = true }
+                    Button("Dose log") { trace("Menu", "Dose log"); showLog = true }
+                    Button("Troubleshooting") { trace("Menu", "Troubleshooting"); showTroubleshooting = true }
+                    Button("Logs") { trace("Menu", "Logs"); showLogs = true }
+                    Button("Connect devices") { trace("Menu", "Connect devices"); showDevices = true }
+                    Button("Insulin profiles") { trace("Menu", "Insulin profiles"); showProfiles = true }
+                    Button("Service connections") { trace("Menu", "Service connections"); showServices = true }
+                    Button("Biometric stream") { trace("Menu", "Biometric stream"); showStream = true }
                     Button("Safety limits") {}.disabled(true)
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -270,12 +273,13 @@ private struct ManageView: View {
             }
         }
         .confirmationDialog("Lock this meal and the numbers shown into the dose log?", isPresented: $confirmLog, titleVisibility: .visible) {
-            Button("Log dose") { logMeal() }
+            Button("Log dose") { trace("Confirmed", "Log dose"); logMeal() }
         } message: {
             Text("The entry cannot be edited. Nothing is sent to a pump.")
         }
         .sheet(isPresented: $showLog) { DoseLogView() }
         .sheet(isPresented: $showLogs) { NavigationStack { AllLogsView() } }
+        .sheet(isPresented: $showTroubleshooting) { NavigationStack { DigitalMeTroubleshootingView() } }
         .sheet(isPresented: $showDevices) { ConnectDevicesView() }
         .sheet(isPresented: $showProfiles) { InsulinProfilesView() }
         .sheet(isPresented: $showServices) { ServiceConnectionsView() }
@@ -389,6 +393,7 @@ private struct DevicePairingView: View {
                 }
             }
         }
+        .traceScreen("Device: \(kind.title)")
         .omnipodFlows(podPresenter, reader: actions.omnipod)
         .navigationTitle(kind.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -407,8 +412,8 @@ private struct Libre3Section: View {
         Section("Status") {
             if host.isEnabled {
                 LabeledContent("Status", value: "Connected directly through LibreLoop")
-                Button("Check for new readings", action: refresh)
-                Button("Disconnect", role: .destructive) { host.disconnect() }
+                Button("Check for new readings") { trace("Tapped", "Check for new readings"); refresh() }
+                Button("Disconnect", role: .destructive) { trace("Tapped", "Disconnect"); host.disconnect() }
             } else {
                 Text("LibreLoop pairs directly with a FreeStyle Libre 3 sensor over NFC and Bluetooth.")
                     .font(.footnote)
@@ -416,7 +421,7 @@ private struct Libre3Section: View {
                 if host.pairingInProgress {
                     ProgressView("Hold the phone to the sensor")
                 } else {
-                    Button("Start direct LibreLoop pairing") { host.connectNew() }
+                    Button("Start direct LibreLoop pairing") { trace("Tapped", "Start pairing / search"); host.connectNew() }
                 }
                 if let error = host.pairingError {
                     Text(error).font(.footnote).foregroundStyle(.secondary)
@@ -438,7 +443,7 @@ private struct G7Section: View {
             case .notPaired:
                 LabeledContent("Status", value: "Not paired")
                 instructions
-                Button("Pair a new sensor") { host.connectNew() }
+                Button("Pair a new sensor") { trace("Tapped", "Start pairing / search"); host.connectNew() }
             case .searching:
                 HStack {
                     Text("Searching for a sensor")
@@ -446,7 +451,7 @@ private struct G7Section: View {
                     ProgressView()
                 }
                 instructions
-                Button("Search again") { host.connectNew() }
+                Button("Search again") { trace("Tapped", "Start pairing / search"); host.connectNew() }
             case let .paired(name, lifecycle):
                 LabeledContent("Sensor", value: isStelo(name) ? "Dexcom Stelo (\(name))" : name)
                 if isStelo(name) {
@@ -463,12 +468,12 @@ private struct G7Section: View {
                         Text("\(Int(latest.milligramsPerDeciliter.rounded())) mg/dl, \(latest.date.formatted(date: .omitted, time: .shortened))")
                     }
                 }
-                Button("Check for new readings", action: refresh)
-                Button("Pair a different sensor", role: .destructive) { confirmRepair = true }
+                Button("Check for new readings") { trace("Tapped", "Check for new readings"); refresh() }
+                Button("Pair a different sensor", role: .destructive) { trace("Tapped", "Pair a different sensor"); confirmRepair = true }
             }
         }
         .confirmationDialog("Forget this sensor and search for a new one?", isPresented: $confirmRepair, titleVisibility: .visible) {
-            Button("Forget and search", role: .destructive) { host.connectNew() }
+            Button("Forget and search", role: .destructive) { trace("Tapped", "Start pairing / search"); host.connectNew() }
         }
     }
 

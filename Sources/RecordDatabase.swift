@@ -183,11 +183,14 @@ struct DosingSnapshot: Codable, Equatable {
 @MainActor
 final class RecordDatabase: ObservableObject {
     let container: ModelContainer
+    /// True when the on-disk store could not be opened, so nothing logged survives a restart.
+    private(set) var isMemoryOnly = false
     var context: ModelContext { container.mainContext }
 
     init(inMemory: Bool = false) throws {
         container = try ModelContainer(for: DataRecord.self, FoodEntry.self, FoodItemRecord.self, TagAssignment.self,
                                        configurations: ModelConfiguration(isStoredInMemoryOnly: inMemory))
+        isMemoryOnly = inMemory
     }
 
     /// Falls back to memory only if the store cannot be opened, so a database problem never stops the app.

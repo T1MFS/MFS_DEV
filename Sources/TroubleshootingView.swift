@@ -65,3 +65,27 @@ struct TroubleshootingView: View {
         }
     }
 }
+
+/// Every logged line from all sources, reachable from Manage without opening a device screen.
+struct AllLogsView: View {
+    @ObservedObject private var log = DiagnosticsLog.shared
+
+    var body: some View {
+        List {
+            Section {
+                ShareLink("Share full log", item: log.lines.joined(separator: "\n"))
+                Button("Clear log", role: .destructive) { log.clear() }
+            } footer: {
+                Text("Everything MFS has logged (pairing, pod, sensors, database), newest first. Kept across restarts.")
+            }
+            Section("Log (\(log.lines.count))") {
+                if log.lines.isEmpty { Text("Nothing logged yet.").font(.footnote).foregroundStyle(.secondary) }
+                ForEach(Array(log.lines.reversed().enumerated()), id: \.offset) { _, line in
+                    Text(line).font(.system(size: 10, design: .monospaced)).textSelection(.enabled)
+                }
+            }
+        }
+        .navigationTitle("Logs")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

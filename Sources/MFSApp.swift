@@ -199,6 +199,7 @@ private struct ManageView: View {
     @State private var showServices = false
     @State private var showStream = false
     @State private var showLog = false
+    @State private var showLogs = false
     @State private var confirmLog = false
     @EnvironmentObject private var database: RecordDatabase
     @Query private var loggedMeals: [FoodEntry]
@@ -257,6 +258,7 @@ private struct ManageView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Dose log") { showLog = true }
+                    Button("Logs") { showLogs = true }
                     Button("Connect devices") { showDevices = true }
                     Button("Insulin profiles") { showProfiles = true }
                     Button("Service connections") { showServices = true }
@@ -273,6 +275,7 @@ private struct ManageView: View {
             Text("The entry cannot be edited. Nothing is sent to a pump.")
         }
         .sheet(isPresented: $showLog) { DoseLogView() }
+        .sheet(isPresented: $showLogs) { NavigationStack { AllLogsView() } }
         .sheet(isPresented: $showDevices) { ConnectDevicesView() }
         .sheet(isPresented: $showProfiles) { InsulinProfilesView() }
         .sheet(isPresented: $showServices) { ServiceConnectionsView() }

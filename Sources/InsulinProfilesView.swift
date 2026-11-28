@@ -112,6 +112,14 @@ private struct ProfileEditor: View {
                 } footer: {
                     Text("Each frame runs until the next one starts; the last wraps past midnight. Basal is units per hour. Sensitivity is how many mg/dl one unit lowers glucose. Enter your own values.")
                 }
+                Section {
+                    optionalNumberField("Maximum bolus", value: $profile.maxBolusUnits, unit: "u")
+                    optionalNumberField("Maximum basal", value: $profile.maxBasalUnitsPerHour, unit: "u/h")
+                } header: {
+                    Text("Pump limits")
+                } footer: {
+                    Text("Saved with the profile and used when a pod is paired, so you do not enter them again. Multiples of 0.05.")
+                }
                 if !profile.issues.isEmpty {
                     Section { ForEach(profile.issues, id: \.self) { Text($0).font(.footnote).foregroundStyle(.red) } }
                 }

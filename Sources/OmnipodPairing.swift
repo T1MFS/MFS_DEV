@@ -9,36 +9,53 @@ import OmnipodKit
 /// It runs only through OmnipodKit's own setup screens; MFS never calls a delivery command itself
 /// (see scripts/check_no_delivery_commands.sh). The pod then delivers the basal entered below on its own.
 
-/// Therapy values the pod is programmed with. No defaults: the user must enter their own.
+/// Therapy values the pod is programmed with, taken from the main insulin profile so they are entered once.
 struct PodSetupValues {
-    var basalRate = ""
-    var maxBasalRate = ""
-    var maxBolus = ""
+    var profileName = ""
+    var basalItems: [ScheduleItem] = []
+    var maxBasal: Double?
+    var maxBolusUnits: Double?
     var confirmed = false
 
-    private func supported(_ text: String, in values: [Double]) -> Double? {
-        guard let value = Double(text.replacingOccurrences(of: ",", with: ".")),
-              let nearest = values.min(by: { abs($0 - value) < abs($1 - value) }),
-              abs(nearest - value) < 1e-6 else { return nil }
-        return value
+    init() {}
+
+    init(profile: InsulinProfile) {
+        profileName = profile.name
+        basalItems = profile.scheduleItems { $0.basalUnitsPerHour } ?? []
+        maxBasal = profile.maxBasalUnitsPerHour
+        maxBolusUnits = profile.maxBolusUnits
     }
 
-    var basal: Double? { supported(basalRate, in: OmniPumpManager.onboardingSupportedBasalRates) }
-    var maxBasal: Double? { supported(maxBasalRate, in: OmniPumpManager.onboardingSupportedBasalRates) }
-    var maxBolusUnits: Double? { supported(maxBolus, in: OmniPumpManager.onboardingSupportedMaximumBolusVolumes) }
+    private func isSupported(_ value: Double, in values: [Double]) -> Bool {
+        values.contains { abs($0 - value) < 1e-6 }
+    }
 
     var problem: String? {
-        guard let basal, let maxBasal, maxBolusUnits != nil else {
-            return "Enter basal, maximum basal and maximum bolus as multiples of 0.05 U."
+        var missing: [String] = []
+        if basalItems.isEmpty { missing.append("basal") }
+        if maxBasal == nil { missing.append("maximum basal") }
+        if maxBolusUnits == nil { missing.append("maximum bolus") }
+        if !missing.isEmpty {
+            return "Enter \(missing.joined(separator: ", ")) in Manage > Insulin profiles, then pair again."
         }
-        if basal > maxBasal { return "Basal cannot be higher than the maximum basal." }
+        let rates = OmniPumpManager.onboardingSupportedBasalRates
+        if let bad = basalItems.first(where: { !isSupported($0.value, in: rates) }) {
+            return "Basal \(bad.value) U/h is not a rate the pod supports (multiples of 0.05). Fix it in Insulin profiles."
+        }
+        if let maxBasal, !isSupported(maxBasal, in: rates) { return "Maximum basal must be a multiple of 0.05 U/h." }
+        if let maxBolusUnits, !isSupported(maxBolusUnits, in: OmniPumpManager.onboardingSupportedMaximumBolusVolumes) {
+            return "Maximum bolus must be a multiple of 0.05 U, within what the pod supports."
+        }
+        if let maxBasal, let highest = basalItems.map(\.value).max(), highest > maxBasal {
+            return "Basal cannot be higher than the maximum basal."
+        }
         return nil
     }
 
     var setupSettings: PumpManagerSetupSettings? {
-        guard problem == nil, confirmed, let basal, let maxBasal, let maxBolusUnits,
+        guard problem == nil, confirmed, let maxBasal, let maxBolusUnits,
               let schedule = BasalRateSchedule(
-                dailyItems: [RepeatingScheduleValue(startTime: 0, value: basal)],
+                dailyItems: basalItems.map { RepeatingScheduleValue(startTime: $0.startTime, value: $0.value) },
                 timeZone: .current)
         else { return nil }
         return PumpManagerSetupSettings(maxBasalRateUnitsPerHour: maxBasal, maxBolusUnits: maxBolusUnits, basalSchedule: schedule)
@@ -236,6 +253,7 @@ private struct OmnipodFlowsModifier: ViewModifier {
 
 struct OmnipodSection: View {
     @ObservedObject var reader: OmnipodHistoryReader
+    @EnvironmentObject private var profiles: InsulinProfileStore
     let presenter: OmnipodPresenter
 
     var body: some View {
@@ -258,6 +276,7 @@ struct OmnipodSection: View {
                     .foregroundStyle(.secondary)
                 Button("Pair a new pod") {
                     DiagnosticsLog.shared.record("Omnipod", "Pair a new pod tapped")
+                    presenter.values = PodSetupValues(profile: profiles.main)
                     presenter.pairing = true
                 }
             }
@@ -301,15 +320,18 @@ private struct PodSetupForm: View {
         NavigationStack {
             Form {
                 Section {
-                    field("Basal rate (U/h)", text: $values.basalRate)
-                    field("Maximum basal rate (U/h)", text: $values.maxBasalRate)
-                    field("Maximum bolus (U)", text: $values.maxBolus)
+                    LabeledContent("Profile", value: values.profileName)
+                    ForEach(Array(values.basalItems.enumerated()), id: \.offset) { _, item in
+                        LabeledContent("Basal from \(clock(item.startTime))", value: "\(item.value.formatted(.number.precision(.fractionLength(0...3)))) u/h")
+                    }
+                    LabeledContent("Maximum basal", value: values.maxBasal.map { "\($0.formatted()) u/h" } ?? "Not set")
+                    LabeledContent("Maximum bolus", value: values.maxBolusUnits.map { "\($0.formatted()) u" } ?? "Not set")
                 } header: {
                     Text("Pod settings")
                 } footer: {
-                    Text("Enter your own values; there are no defaults. MFS supports one flat basal rate across all 24 hours. If your basal changes during the day, do not pair here.")
+                    Text("Taken from your main insulin profile (Manage > Insulin profiles). Change them there; they are remembered.")
                 }
-                if let problem = values.problem, !values.basalRate.isEmpty || !values.maxBasalRate.isEmpty || !values.maxBolus.isEmpty {
+                if let problem = values.problem {
                     Text(problem).font(.footnote).foregroundStyle(.red)
                 }
                 Section {
@@ -327,11 +349,7 @@ private struct PodSetupForm: View {
         }
     }
 
-    private func field(_ title: String, text: Binding<String>) -> some View {
-        LabeledContent(title) {
-            TextField("Required", text: text)
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-        }
+    private func clock(_ seconds: TimeInterval) -> String {
+        String(format: "%02d:%02d", Int(seconds) / 3600, Int(seconds) / 60 % 60)
     }
 }

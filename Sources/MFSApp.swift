@@ -130,6 +130,7 @@ struct MFSApp: App {
             .onChange(of: selectedSection) { _, section in trace("Tab", section.rawValue) }
             .onChange(of: glucoseFeed.readings.last?.date) { _, date in
                 guard date != nil else { return }
+                if let reading = glucoseFeed.readings.last { SafetyAlertsStore.shared.check(reading) }
                 Task { await biometricStream.readingArrived() }
             }
             .onChange(of: foodStore.food?.id) { _, id in

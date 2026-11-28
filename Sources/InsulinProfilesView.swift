@@ -168,6 +168,7 @@ struct SafetyLimitsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var maxBolus: Double?
     @State private var maxBasal: Double?
+    @ObservedObject private var alerts = SafetyAlertsStore.shared
 
     var body: some View {
         NavigationStack {
@@ -175,8 +176,23 @@ struct SafetyLimitsView: View {
                 Section {
                     limitField("Maximum bolus", value: $maxBolus, unit: "u")
                     limitField("Maximum basal", value: $maxBasal, unit: "u/h")
+                } header: {
+                    Text("Insulin")
                 } footer: {
                     Text("Saved on your main insulin profile and used the next time a pod is paired. An active pod keeps the limits it was paired with; change those in Connect devices > Pod settings.")
+                }
+                Section {
+                    Toggle("Glucose alerts", isOn: $alerts.settings.alertsEnabled)
+                        .onChange(of: alerts.settings.alertsEnabled) { _, on in if on { alerts.requestPermission() } }
+                    limitField("Urgent low", value: $alerts.settings.urgentLowMgdl, unit: "mg/dl")
+                    limitField("Low", value: $alerts.settings.lowMgdl, unit: "mg/dl")
+                    limitField("High", value: $alerts.settings.highMgdl, unit: "mg/dl")
+                    Stepper("Repeat every \(alerts.settings.repeatMinutes) min", value: $alerts.settings.repeatMinutes, in: 5...120, step: 5)
+                    if let problem = alerts.settings.problem { Text(problem).font(.footnote).foregroundStyle(.red) }
+                } header: {
+                    Text("Glucose alerts")
+                } footer: {
+                    Text("A notification when a reading reaches a threshold you enter; leave one blank to skip it. Alerts only fire while the app is receiving readings, so do not rely on them as your only alarm.")
                 }
             }
             .navigationTitle("Safety limits")

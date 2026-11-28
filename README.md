@@ -137,3 +137,7 @@ Manage > Troubleshooting checks the app as a whole: record database (and whether
 ## Pump limits in insulin profiles
 
 Maximum bolus and maximum basal can be changed at any time in Manage > Safety limits (they are saved on the main insulin profile; other profiles can also carry them under Insulin profiles > Pump limits). Pairing a pod reads basal (the full daily schedule), maximum basal and maximum bolus from the main profile and shows them read-only, so nothing is typed at pairing time. If any value is missing or not a multiple of 0.05, the pairing screen says what to fix in the profile.
+
+## Glucose alerts
+
+Manage > Safety limits also has glucose alerts: urgent low, low and high thresholds in mg/dl (blank means off, no defaults), a switch, and a repeat interval. When a new reading reaches a threshold MFS posts a local notification (the most serious one wins; the same alert waits out the repeat interval). Alerts only run while the app is receiving readings, so they are not a replacement for your CGM's own alarms.

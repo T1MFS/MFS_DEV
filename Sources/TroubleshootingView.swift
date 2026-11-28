@@ -75,8 +75,9 @@ struct AllLogsView: View {
             Section {
                 ShareLink("Share full log", item: log.lines.joined(separator: "\n"))
                 Button("Clear log", role: .destructive) { log.clear() }
+                Toggle("Trace every action", isOn: $log.traceEnabled)
             } footer: {
-                Text("Everything MFS has logged (pairing, pod, sensors, database), newest first. Kept across restarts.")
+                Text("Tracing adds an [Action] line for each tap and screen; turn it off once things work. Everything MFS has logged (pairing, pod, sensors, database), newest first. Kept across restarts.")
             }
             Section("Log (\(log.lines.count))") {
                 if log.lines.isEmpty { Text("Nothing logged yet.").font(.footnote).foregroundStyle(.secondary) }

@@ -125,3 +125,7 @@ Meals carry free-form tags (`TagAssignment`: name, kind, source, confidence), so
 ## Dose log
 
 Manage > Accepted food > **Log dose** writes the whole accepted meal into the record database, after a confirmation: a `food` record, its `FoodEntry`, and a `dosingDecision` record of what was shown (glucose, active insulin profile, dosing tab, recommended bolus and enhanced basal, the formula). Entries are not edited; view them from the Manage menu > Dose log. Logging sends nothing to a pump; later steps for bolus and basal will attach to the entry.
+
+## Action tracing
+
+Manage > Logs has a **Trace every action** switch (on by default). While on, taps (menu items, pairing and search buttons, Log dose, food table actions), tab changes and device screens add an `[Action]` line to the log, next to the device and pairing messages. Turn it off once things work; device and error logging is unaffected.

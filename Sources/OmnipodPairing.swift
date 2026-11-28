@@ -287,6 +287,7 @@ private struct PodSetupForm: View {
                 Section {
                     Toggle("These match my prescribed therapy settings", isOn: $values.confirmed)
                     Button("Continue to pod setup") {
+                        trace("Tapped", "Continue to pod setup")
                         if let settings = values.setupSettings { start(settings) }
                     }
                     .disabled(values.setupSettings == nil)

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import os.log
 
 /// What one CGM host has delivered to the app so far.
@@ -26,7 +27,18 @@ final class DiagnosticsLog: ObservableObject {
     @Published private(set) var lines: [String]
     @Published private(set) var stats: [String: PipelineStats] = [:]
 
+    static let traceKey = "MFS.TraceActions"
+    /// Records every user action and screen as an [Action] line. On by default; turn off in Manage > Logs when things work.
+    @Published var traceEnabled: Bool = UserDefaults.standard.object(forKey: DiagnosticsLog.traceKey) as? Bool ?? true {
+        didSet { UserDefaults.standard.set(traceEnabled, forKey: Self.traceKey) }
+    }
+
     init() { lines = store.load() }
+
+    func trace(_ action: String, _ detail: String = "") {
+        guard traceEnabled else { return }
+        record("Action", detail.isEmpty ? action : "\(action): \(detail)")
+    }
 
     func record(_ source: String, _ message: String) {
         let line = "\(stamp.string(from: Date())) [\(source)] \(message)"
@@ -44,5 +56,17 @@ final class DiagnosticsLog: ObservableObject {
 
     func clear() {
         DispatchQueue.main.async { self.lines = []; self.stats = [:]; self.store.save([]) }
+    }
+}
+
+/// Records a user action when action tracing is on.
+func trace(_ action: String, _ detail: String = "") {
+    DiagnosticsLog.shared.trace(action, detail)
+}
+
+extension View {
+    /// Records when this screen appears, when action tracing is on.
+    func traceScreen(_ name: String) -> some View {
+        onAppear { trace("Screen opened", name) }
     }
 }

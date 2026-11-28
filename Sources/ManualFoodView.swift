@@ -81,7 +81,7 @@ struct ManualFoodView: View {
                         }
                     }
                 }
-                Button("Add row", systemImage: "plus") { rows.append(Row()) }
+                Button("Add row", systemImage: "plus") { trace("Tapped", "Add food row"); rows.append(Row()) }
             } header: {
                 Text("Food")
             } footer: {
@@ -94,7 +94,7 @@ struct ManualFoodView: View {
                     Button("Remove photo", role: .destructive) { self.photo = nil }
                 }
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button(photo == nil ? "Take a photo" : "Retake photo", systemImage: "camera") { showCamera = true }
+                    Button(photo == nil ? "Take a photo" : "Retake photo", systemImage: "camera") { trace("Tapped", "Food photo"); showCamera = true }
                 } else {
                     Text("Camera unavailable on this device.").font(.footnote).foregroundStyle(.secondary)
                 }
@@ -104,7 +104,7 @@ struct ManualFoodView: View {
                 if let message = validationMessage, !rows.allSatisfy(\.isBlank) {
                     Text(message).font(.footnote).foregroundStyle(.red)
                 }
-                Button("Accept") { accept() }.disabled(validationMessage != nil)
+                Button("Accept") { trace("Tapped", "Accept food table"); accept() }.disabled(validationMessage != nil)
             }
         }
         .navigationTitle("Text")

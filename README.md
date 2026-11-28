@@ -136,4 +136,4 @@ Manage > Troubleshooting checks the app as a whole: record database (and whether
 
 ## Pump limits in insulin profiles
 
-Maximum bolus and maximum basal are saved with each insulin profile (Manage > Insulin profiles > Pump limits). Pairing a pod reads basal (the full daily schedule), maximum basal and maximum bolus from the main profile and shows them read-only, so nothing is typed at pairing time. If any value is missing or not a multiple of 0.05, the pairing screen says what to fix in the profile.
+Maximum bolus and maximum basal can be changed at any time in Manage > Safety limits (they are saved on the main insulin profile; other profiles can also carry them under Insulin profiles > Pump limits). Pairing a pod reads basal (the full daily schedule), maximum basal and maximum bolus from the main profile and shows them read-only, so nothing is typed at pairing time. If any value is missing or not a multiple of 0.05, the pairing screen says what to fix in the profile.

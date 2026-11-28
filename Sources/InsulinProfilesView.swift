@@ -161,3 +161,51 @@ private struct ProfileEditor: View {
         }
     }
 }
+
+/// Maximum bolus and maximum basal, editable at any time. They live on the main insulin profile, which pod pairing reads.
+struct SafetyLimitsView: View {
+    @EnvironmentObject private var store: InsulinProfileStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var maxBolus: Double?
+    @State private var maxBasal: Double?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    limitField("Maximum bolus", value: $maxBolus, unit: "u")
+                    limitField("Maximum basal", value: $maxBasal, unit: "u/h")
+                } footer: {
+                    Text("Saved on your main insulin profile and used the next time a pod is paired. An active pod keeps the limits it was paired with; change those in Connect devices > Pod settings.")
+                }
+            }
+            .navigationTitle("Safety limits")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear { maxBolus = store.main.maxBolusUnits; maxBasal = store.main.maxBasalUnitsPerHour }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        var main = store.main
+                        main.maxBolusUnits = maxBolus
+                        main.maxBasalUnitsPerHour = maxBasal
+                        store.save(main)
+                        trace("Saved", "Safety limits")
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+
+    private func limitField(_ title: String, value: Binding<Double?>, unit: String) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 4) {
+                TextField("Not set", value: value, format: .number)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                Text(unit).foregroundStyle(.secondary)
+            }
+        }
+    }
+}

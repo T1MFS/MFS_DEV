@@ -53,21 +53,38 @@ struct DosingSection: View {
     private var simple: some View {
         Group {
             LabeledContent("Carbs") {
-                numberField("Carbs", Binding(get: { dosing.simpleCarbs }, set: { dosing.simpleCarbs = $0 }), unit: "c")
+                numberField(foodNumber(foodStore.food?.totalCarbohydrates, fallback: "Carbs"),
+                            Binding(get: { dosing.simpleCarbs }, set: { dosing.simpleCarbs = $0 }), unit: "c")
             }
             LabeledContent("Protein") {
-                numberField("Protein", Binding(get: { dosing.simpleProtein }, set: { dosing.simpleProteinEntry = $0 }), unit: "p")
+                numberField(foodNumber(foodStore.food?.totalProtein, fallback: "Protein"),
+                            Binding(get: { dosing.simpleProtein ?? (dosing.simpleCarbs == nil ? nil : dosing.simpleProtein) },
+                                    set: { dosing.simpleProteinEntry = $0 }), unit: "p")
+            }
+            if foodStore.food != nil {
+                Text(dosing.simpleCarbs == nil && dosing.simpleProteinEntry == nil
+                     ? "Using the accepted meal. Type a number to override it."
+                     : "Typed numbers override the accepted meal.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if dosing.simpleCarbs != nil || dosing.simpleProteinEntry != nil {
+                    Button("Use the accepted meal") { dosing.simpleCarbs = nil; dosing.simpleProteinEntry = nil }
+                        .font(.footnote)
+                }
             }
             Text("The c and p numbers are turned into units with the carb ratio in your insulin profile.")
                 .font(.footnote).foregroundStyle(.secondary)
-            if dosing.simpleProteinEntry != nil {
+            if dosing.simpleCarbs != nil && dosing.simpleProteinEntry != nil {
                 Button("Protein = carbs ÷ \(Int(DosingStore.proteinDivisor))") { dosing.simpleProteinEntry = nil }
                     .font(.footnote)
-            } else {
+            } else if dosing.simpleCarbs != nil {
                 Text("Protein defaults to carbs ÷ \(Int(DosingStore.proteinDivisor)). Type a number to override it.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func foodNumber(_ value: Double?, fallback: String) -> String {
+        value.map { $0.formatted(.number.precision(.fractionLength(0...1))) } ?? fallback
     }
 
     private func numberField(_ title: String, _ value: Binding<Double?>, unit: String) -> some View {
@@ -105,7 +122,8 @@ enum DosingSummary {
             targetMgdl: segment?.targetMgdl,
             insulinOnBoard: iob.units(at: now),
             basalUnitsPerHour: segment?.basalUnitsPerHour,
-            simpleCarbGrams: dosing.simpleCarbs, simpleProteinGrams: dosing.simpleProtein,
+            simpleCarbGrams: dosing.simpleCarbs ?? food?.totalCarbohydrates,
+            simpleProteinGrams: dosing.simpleProteinEntry ?? (dosing.simpleCarbs != nil ? dosing.simpleProtein : food?.totalProtein),
             mealHistoryBolus: food.flatMap { history.bolusUnits(forMealNamed: $0.product.name) })
     }
 

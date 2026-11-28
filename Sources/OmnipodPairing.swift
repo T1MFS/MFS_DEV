@@ -195,11 +195,48 @@ private struct PodPairingContainer: View {
     }
 }
 
+/// Presentation state for the pod screens. It lives above the list so the full-screen covers outlive the rows
+/// that start them: adopting the new pod replaces the "Pair a new pod" row mid-flow, which would otherwise dismiss the cover.
+@MainActor
+final class OmnipodPresenter: ObservableObject {
+    @Published var values = PodSetupValues()
+    @Published var pairing = false
+    @Published var settingsFlow: OmniPumpManager?
+}
+
+extension View {
+    func omnipodFlows(_ presenter: OmnipodPresenter, reader: OmnipodHistoryReader?) -> some View {
+        modifier(OmnipodFlowsModifier(presenter: presenter, reader: reader))
+    }
+}
+
+private struct OmnipodFlowsModifier: ViewModifier {
+    @ObservedObject var presenter: OmnipodPresenter
+    let reader: OmnipodHistoryReader?
+
+    func body(content: Content) -> some View {
+        content
+            .fullScreenCover(isPresented: $presenter.pairing) {
+                if let reader { PodPairingContainer(reader: reader, values: $presenter.values) { presenter.pairing = false } }
+            }
+            .fullScreenCover(item: Binding(get: { presenter.settingsFlow.map(IdentifiedManager.init) },
+                                           set: { if $0 == nil { presenter.settingsFlow = nil } })) { item in
+                if let reader {
+                    OmnipodFlowView(mode: .settings(item.manager), reader: reader) { presenter.settingsFlow = nil }
+                        .ignoresSafeArea()
+                }
+            }
+    }
+
+    private struct IdentifiedManager: Identifiable {
+        let manager: OmniPumpManager
+        var id: ObjectIdentifier { ObjectIdentifier(manager) }
+    }
+}
+
 struct OmnipodSection: View {
     @ObservedObject var reader: OmnipodHistoryReader
-    @State private var values = PodSetupValues()
-    @State private var pairing = false
-    @State private var settingsFlow: OmniPumpManager?
+    let presenter: OmnipodPresenter
 
     var body: some View {
         Section("Status") {
@@ -212,32 +249,23 @@ struct OmnipodSection: View {
                     LabeledContent("Reservoir", value: "\(units.formatted(.number.precision(.fractionLength(0...1)))) U")
                 }
                 if let manager = reader.manager {
-                    Button("Pod settings and deactivation") { settingsFlow = manager }
+                    Button("Pod settings and deactivation") { presenter.settingsFlow = manager }
                 }
             } else {
                 LabeledContent("Status", value: "No pod")
                 Text("Pairing activates a new pod from this app: pair, prime, then insert the cannula. The pod then answers only to MFS, not to the Omnipod app or Loop, and it starts delivering the basal you enter. Have a new pod and your insulin ready.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Button("Pair a new pod") { pairing = true }
+                Button("Pair a new pod") {
+                    DiagnosticsLog.shared.record("Omnipod", "Pair a new pod tapped")
+                    presenter.pairing = true
+                }
             }
             if let error = reader.lastError {
                 Text(error).font(.footnote).foregroundStyle(.red)
             }
             NavigationLink("Troubleshooting") { OmnipodTroubleshootingView() }
         }
-        .fullScreenCover(isPresented: $pairing) {
-            PodPairingContainer(reader: reader, values: $values) { pairing = false }
-        }
-        .fullScreenCover(item: Binding(get: { settingsFlow.map(IdentifiedManager.init) }, set: { if $0 == nil { settingsFlow = nil } })) { item in
-            OmnipodFlowView(mode: .settings(item.manager), reader: reader) { settingsFlow = nil }
-                .ignoresSafeArea()
-        }
-    }
-
-    private struct IdentifiedManager: Identifiable {
-        let manager: OmniPumpManager
-        var id: ObjectIdentifier { ObjectIdentifier(manager) }
     }
 }
 

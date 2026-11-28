@@ -358,6 +358,7 @@ private struct DeviceListView: View {
 private struct DevicePairingView: View {
     @EnvironmentObject private var actions: DeviceActions
     let kind: DeviceKind
+    @StateObject private var podPresenter = OmnipodPresenter()
 
     var body: some View {
         List {
@@ -382,12 +383,13 @@ private struct DevicePairingView: View {
                 }
             case .omnipodDash:
                 if let omnipod = actions.omnipod {
-                    OmnipodSection(reader: omnipod)
+                    OmnipodSection(reader: omnipod, presenter: podPresenter)
                 } else {
                     unavailable("Unavailable in this build.")
                 }
             }
         }
+        .omnipodFlows(podPresenter, reader: actions.omnipod)
         .navigationTitle(kind.title)
         .navigationBarTitleDisplayMode(.inline)
     }

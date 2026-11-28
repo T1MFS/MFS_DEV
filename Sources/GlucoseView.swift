@@ -1,14 +1,19 @@
 import SwiftUI
 import Charts
+import SwiftData
 
 /// Glucose trend with a movable meal marker, shown as sections inside the Manage list.
 /// The chart scrolls sideways through history; the range under it sets how many hours are visible.
-/// Food and dose do not influence the forecast yet.
+/// The prediction follows the selected dosing tab (see MealPrediction.swift).
 struct GlucoseView: View {
     @EnvironmentObject private var feed: GlucoseFeed
     @EnvironmentObject private var store: AcceptedFoodStore
+    @EnvironmentObject private var dosing: DosingStore
+    @EnvironmentObject private var formulaStore: DoseFormulaStore
+    @EnvironmentObject private var profileStore: InsulinProfileStore
+    @EnvironmentObject private var actions: DeviceActions
+    @Query private var loggedMeals: [FoodEntry]
 
-    private let forecaster = GlucoseForecaster()
     private let window: TimeInterval = 2 * 60 * 60
     private static let rangeHours = [1, 3, 6, 12, 24]
 
@@ -35,6 +40,19 @@ struct GlucoseView: View {
         return ForecastContext(readings: readings, foods: foods, doses: [])
     }
 
+    /// The selected dosing tab's meal rise and the dose chosen for it, on top of the latest reading.
+    private var forecaster: GlucoseForecaster {
+        let recommendation = DosingSummary.recommendation(
+            mode: dosing.mode, food: store.food, formula: formulaStore.formula, profiles: profileStore,
+            dosing: dosing, glucose: readings.last, iob: RecordedInsulinOnBoard(doses: actions.insulinDoses))
+        let logged = loggedMeals.contains { $0.groupID == store.meal?.id }
+        let past = actions.insulinDoses.filter { $0.kind == .bolus }.map { DoseEvent(time: $0.start, units: $0.units) }
+        return MealPrediction.forecaster(
+            mode: dosing.mode, food: store.food, mealTime: mealTime, formula: formulaStore.formula,
+            recommendation: recommendation, plannedUnits: logged ? nil : dosing.chosenBolus(recommendation),
+            sensitivityMgdlPerUnit: profileStore.segment(at: Date())?.sensitivityMgdlPerUnit, pastDoses: past)
+    }
+
     private var forecast: [ForecastPoint] { forecaster.points(context: context, horizon: window) }
 
     var body: some View {
@@ -44,7 +62,9 @@ struct GlucoseView: View {
                     header(latest)
                     chart
                     rangePicker
-                    Text("Forecast is the latest reading held flat. Food and dose do not influence it yet.")
+                    Text(store.food == nil
+                         ? "Prediction is the latest reading held flat until a meal is accepted."
+                         : "Prediction: latest reading plus the \(dosing.mode.label) tab's meal rise and the dose you chose. Not fitted to data. Meal specific has no meal model yet, so only the dose shows there.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
@@ -113,8 +133,8 @@ struct GlucoseView: View {
             ForEach(forecast) { point in
                 LineMark(x: .value("Time", point.date),
                          y: .value("mg/dl", point.milligramsPerDeciliter),
-                         series: .value("Series", "Forecast"))
-                    .foregroundStyle(.gray)
+                         series: .value("Series", "Prediction"))
+                    .foregroundStyle(.orange)
                     .lineStyle(StrokeStyle(lineWidth: 2, dash: [4, 3]))
             }
         }

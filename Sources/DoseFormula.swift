@@ -147,6 +147,11 @@ final class DosingStore: ObservableObject {
         mode = defaults.string(forKey: key).flatMap(DosingMode.init(rawValue:)) ?? .simple
     }
 
+    /// A dose typed over the recommendation; nil means use the recommended dose. Cleared when the meal or tab changes.
+    @Published var doseOverride: Double?
+
+    func chosenBolus(_ recommendation: DoseRecommendation) -> Double? { doseOverride ?? recommendation.bolusUnits }
+
     var simpleProtein: Double? { simpleProteinEntry ?? simpleCarbs.map { $0 / Self.proteinDivisor } }
 }
 

@@ -141,3 +141,10 @@ Maximum bolus and maximum basal can be changed at any time in Manage > Safety li
 ## Glucose alerts
 
 Manage > Safety limits also has glucose alerts: urgent low, low and high thresholds in mg/dl (blank means off, no defaults), a switch, and a repeat interval. When a new reading reaches a threshold MFS posts a local notification (the most serious one wins; the same alert waits out the repeat interval). Alerts only run while the app is receiving readings, so they are not a replacement for your CGM's own alarms.
+
+## Dosing: food handoff, editable dose, prediction
+
+- **Simple tab** uses the accepted meal's carbs and protein until you type your own (a button returns to the meal).
+- **Dose to give** (Manage > Dosing) lets you change the recommended bolus in every tab. That number is shown in the footer, logged (`chosenBolusUnits` next to the recommendation), and used in the prediction. It resets when the meal or tab changes. A dose above your maximum bolus (Safety limits) is flagged.
+- **Glucose prediction** (orange dashed line) is the latest reading plus the selected tab's meal rise and the effect of the chosen dose (and pump boluses already given) on the insulin action curve. Simple spreads the recommended-dose rise over 3 h; Experimental uses the dose formula curve plus its enhanced basal; Meal specific has no meal model yet, so only the dose shows. It is not fitted to data.
+- **Dosing build switch.** Normal builds only log. A development build with `MFS_DOSING_FLAGS=MFS_ALLOW_DOSING` (Xcode: MFS target > Build Settings, or `xcodebuild ... MFS_DOSING_FLAGS=MFS_ALLOW_DOSING`) turns the button into **Dose and log**: after you confirm the amount, the bolus is sent to the paired pod, and the meal is logged only if the pod accepts it (`deliveredBolusUnits`). It requires a maximum bolus in Safety limits and refuses doses above it or above 10 u. The only code that sends a bolus is `Sources/DevDosing.swift`, which `scripts/check_no_delivery_commands.sh` allows; everything else is still checked. Untested on a real pod; a human safety review is needed before this is enabled in any release.

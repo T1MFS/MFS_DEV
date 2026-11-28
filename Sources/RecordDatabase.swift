@@ -177,6 +177,10 @@ struct DosingSnapshot: Codable, Equatable {
     var enhancedBasalUnitsPerHour: Double?
     var enhancedBasalMinutes: Int?
     var formula: DoseFormula
+    /// The dose the user settled on (may differ from the recommendation).
+    var chosenBolusUnits: Double? = nil
+    /// Units the pod accepted; nil when nothing was sent.
+    var deliveredBolusUnits: Double? = nil
 }
 
 /// The on-phone database for all record types. It survives app updates; the app never deletes from it.

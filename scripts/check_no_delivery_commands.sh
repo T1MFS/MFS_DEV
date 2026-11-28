@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.."
 
 symbols='enactBolus|enactTempBasal|cancelBolus|suspendDelivery|resumeDelivery|syncBasalRateSchedule|syncDeliveryLimits'
 
-if matches=$(grep -rnE --include='*.swift' "\\b(${symbols})\\b" Sources); then
+# Sources/DevDosing.swift is the one allowed caller; it only sends under the MFS_ALLOW_DOSING build switch.
+if matches=$(grep -rnE --include='*.swift' --exclude='DevDosing.swift' "\\b(${symbols})\\b" Sources); then
   echo "Forbidden insulin-delivery symbols found in Sources/:" >&2
   echo "$matches" >&2
   exit 1

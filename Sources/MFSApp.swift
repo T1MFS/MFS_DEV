@@ -201,6 +201,7 @@ private struct ManageView: View {
     @State private var showStream = false
     @State private var showLog = false
     @State private var showLogs = false
+    @State private var showTroubleshooting = false
     @State private var confirmLog = false
     @EnvironmentObject private var database: RecordDatabase
     @Query private var loggedMeals: [FoodEntry]
@@ -259,6 +260,7 @@ private struct ManageView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Dose log") { trace("Menu", "Dose log"); showLog = true }
+                    Button("Troubleshooting") { trace("Menu", "Troubleshooting"); showTroubleshooting = true }
                     Button("Logs") { trace("Menu", "Logs"); showLogs = true }
                     Button("Connect devices") { trace("Menu", "Connect devices"); showDevices = true }
                     Button("Insulin profiles") { trace("Menu", "Insulin profiles"); showProfiles = true }
@@ -277,6 +279,7 @@ private struct ManageView: View {
         }
         .sheet(isPresented: $showLog) { DoseLogView() }
         .sheet(isPresented: $showLogs) { NavigationStack { AllLogsView() } }
+        .sheet(isPresented: $showTroubleshooting) { NavigationStack { DigitalMeTroubleshootingView() } }
         .sheet(isPresented: $showDevices) { ConnectDevicesView() }
         .sheet(isPresented: $showProfiles) { InsulinProfilesView() }
         .sheet(isPresented: $showServices) { ServiceConnectionsView() }

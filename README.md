@@ -129,3 +129,7 @@ Manage > Accepted food > **Log dose** writes the whole accepted meal into the re
 ## Action tracing
 
 Manage > Logs has a **Trace every action** switch (on by default). While on, taps (menu items, pairing and search buttons, Log dose, food table actions), tab changes and device screens add an `[Action]` line to the log, next to the device and pairing messages. Turn it off once things work; device and error logging is unaffected.
+
+## DigitalMe troubleshooting
+
+Manage > Troubleshooting checks the app as a whole: record database (and whether it is memory-only), glucose reading age, Bluetooth and camera permissions, and recent log errors. Each failing check says what to try. It also holds the action-trace switch and log sharing. Device-specific help stays in each device's own Troubleshooting screen.

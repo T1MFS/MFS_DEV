@@ -243,7 +243,7 @@ struct DosingFooter: View {
     private var currentBasal: Double? { profileStore.segment(at: Date())?.basalUnitsPerHour }
 
     private func grams(_ value: Double?, _ unit: String) -> String {
-        value.map { "\($0.formatted()) \(unit)" } ?? "Unavailable"
+        value.map { "\($0.formatted()) \(unit)" } ?? "—"
     }
 
     private func cell(_ value: String, _ title: String, _ definition: String) -> some View {

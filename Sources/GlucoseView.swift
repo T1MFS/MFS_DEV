@@ -14,16 +14,21 @@ struct GlucoseView: View {
     @EnvironmentObject private var actions: DeviceActions
     @Query private var loggedMeals: [FoodEntry]
 
-    private let window: TimeInterval = 2 * 60 * 60
+    @ObservedObject private var appearanceStore = ChartAppearanceStore.shared
     private static let rangeHours = [1, 3, 6, 12, 24]
 
-    @State private var rangeHours = 3
+    /// Visible span in hours; the presets set it and pinching changes it.
+    @State private var spanHours = 3.0
+    @State private var pinchBase: Double?
     @State private var scrollPosition = Date()
 
+    private var appearance: ChartAppearance { appearanceStore.manage }
+    /// Time shown to the right of the latest reading, set in Appearance (0 to 6 h).
+    private var window: TimeInterval { appearance.futureHours * 3600 }
     private var readings: [GlucoseReading] { feed.readings }
     private var anchor: Date { readings.last?.date ?? Date() }
     private var mealTime: Date { store.mealTime ?? anchor }
-    private var visibleLength: TimeInterval { TimeInterval(rangeHours) * 3600 }
+    private var visibleLength: TimeInterval { spanHours * 3600 }
     /// Forecast shown past the latest reading; a short range shows a shorter stretch of it.
     private var lookahead: TimeInterval { min(window, visibleLength / 3) }
     private var domain: ClosedRange<Date> {
@@ -104,14 +109,14 @@ struct GlucoseView: View {
             Spacer()
             ForEach(Self.rangeHours, id: \.self) { hours in
                 Button {
-                    rangeHours = hours
+                    spanHours = Double(hours)
                     scrollPosition = latestPosition
                 } label: {
                     Text("\(hours)")
                         .font(.caption.weight(.semibold))
                         .frame(minWidth: 26, minHeight: 22)
-                        .background(rangeHours == hours ? Color.accentColor : Color.secondary.opacity(0.15), in: Capsule())
-                        .foregroundStyle(rangeHours == hours ? Color.white : Color.primary)
+                        .background(Int(spanHours.rounded()) == hours ? Color.accentColor : Color.secondary.opacity(0.15), in: Capsule())
+                        .foregroundStyle(Int(spanHours.rounded()) == hours ? Color.white : Color.primary)
                 }
                 .buttonStyle(.plain)
             }
@@ -130,6 +135,11 @@ struct GlucoseView: View {
                          series: .value("Series", "Glucose"))
                     .foregroundStyle(.blue)
             }
+            if appearance.showNowMarker {
+                RuleMark(x: .value("Now", Date()))
+                    .foregroundStyle(Color.secondary.opacity(0.6))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
+            }
             ForEach(forecast) { point in
                 LineMark(x: .value("Time", point.date),
                          y: .value("mg/dl", point.milligramsPerDeciliter),
@@ -140,6 +150,34 @@ struct GlucoseView: View {
         }
         .chartXScale(domain: domain)
         .chartYScale(domain: yDomain)
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: appearance.yTicks) { _ in
+                if appearance.gridMode.showsHorizontal {
+                    AxisGridLine().foregroundStyle(Color.primary.opacity(appearance.gridOpacity))
+                }
+                AxisValueLabel()
+            }
+        }
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .hour, count: ChartAxisLabels.tickHours(visibleHours: spanHours))) { value in
+                if appearance.gridMode.showsVertical {
+                    AxisGridLine().foregroundStyle(Color.primary.opacity(appearance.gridOpacity))
+                }
+                AxisTick()
+                if let date = value.as(Date.self) {
+                    AxisValueLabel(ChartAxisLabels.label(for: date, visibleHours: spanHours))
+                }
+            }
+        }
+        .simultaneousGesture(
+            MagnifyGesture()
+                .onChanged { value in
+                    let base = pinchBase ?? spanHours
+                    pinchBase = base
+                    spanHours = ChartAppearance.clamp(base / value.magnification, 0.5, 48)
+                }
+                .onEnded { _ in pinchBase = nil }
+        )
         .chartScrollableAxes(.horizontal)
         .chartXVisibleDomain(length: visibleLength)
         .chartScrollPosition(x: $scrollPosition)
@@ -155,10 +193,7 @@ struct GlucoseView: View {
     }
 
     private var yDomain: ClosedRange<Double> {
-        let values = readings.map(\.milligramsPerDeciliter)
-        let low = min(70, (values.min() ?? 70) - 10)
-        let high = max(180, (values.max() ?? 180) + 10)
-        return low...high
+        appearance.yDomain
     }
 
     /// A translucent black dot at the meal time, so the reading under it stays visible. Drag it to move the meal.

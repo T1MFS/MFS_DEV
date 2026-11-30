@@ -72,21 +72,34 @@ final class EvaluateBiometrics: ObservableObject {
     }
 }
 
-/// Every available measurement on one chart. Each checked series is drawn on its own 0–100% scale
-/// of the values shown, because the units differ.
+/// Glucose on the primary (right) axis in mg/dl, plus one optional secondary series on the left axis.
+/// The secondary axis uses the same number of intervals, so the gridlines line up.
 struct EvaluateView: View {
     @EnvironmentObject private var feed: GlucoseFeed
     @EnvironmentObject private var actions: DeviceActions
     @StateObject private var biometrics = EvaluateBiometrics()
-    @State private var enabled: Set<EvaluateSeries> = [.glucose]
+    @ObservedObject private var appearanceStore = ChartAppearanceStore.shared
+    @State private var showGlucose = true
+    @State private var secondary: EvaluateSeries?
     @State private var hours = 24
+    @State private var scrollPosition = Date()
+    @State private var pinchBase: Double?
 
     private static let rangeHours = [6, 12, 24, 72, 168]
 
+    private var appearance: ChartAppearance { appearanceStore.evaluate }
+    private static let historyHours = 168.0
+    private var visibleSeconds: TimeInterval { TimeInterval(hours) * 3600 }
+
+    /// All history plus the future margin; the chart scrolls through it.
     private var domain: ClosedRange<Date> {
-        let end = Date()
-        return end.addingTimeInterval(-TimeInterval(hours) * 3600)...end
+        let now = Date()
+        return now.addingTimeInterval(-Self.historyHours * 3600)...now.addingTimeInterval(appearance.futureHours * 3600)
     }
+
+    private var latestPosition: Date { Date().addingTimeInterval(appearance.futureHours * 3600 - visibleSeconds) }
+
+    private var latestGlucose: GlucoseReading? { feed.readings.last }
 
     private func points(for series: EvaluateSeries) -> [(date: Date, value: Double)] {
         switch series {
@@ -109,23 +122,29 @@ struct EvaluateView: View {
         points(for: series).filter { domain.contains($0.date) }
     }
 
-    /// Value scaled to 0...1 across the visible values of its own series.
-    private func scaled(_ series: EvaluateSeries) -> [(date: Date, value: Double)] {
-        let shown = visible(series)
-        guard let low = shown.map(\.value).min(), let high = shown.map(\.value).max() else { return [] }
-        let span = high - low
-        return shown.map { ($0.date, span > 0 ? ($0.value - low) / span : 0.5) }
+    /// Secondary axis: a nice step and a start so the same number of intervals as the glucose axis covers the data.
+    private func secondaryAxis(_ series: EvaluateSeries) -> (min: Double, step: Double, intervals: Int)? {
+        let values = visible(series).map(\.value)
+        guard let low = values.min(), let high = values.max() else { return nil }
+        let intervals = max(appearance.yTicks.count - 1, 1)
+        let step = DualAxis.niceStep(lo: low, hi: high, intervals: intervals)
+        return ((low / step).rounded(.down) * step, step, intervals)
+    }
+
+    /// Maps a secondary value onto the glucose axis so one set of gridlines serves both.
+    private func onPrimary(_ value: Double, _ axis: (min: Double, step: Double, intervals: Int)) -> Double {
+        let top = DualAxis.snappedMax(min: axis.min, step: axis.step, intervals: axis.intervals)
+        return appearance.yMin + (value - axis.min) / max(top - axis.min, .leastNonzeroMagnitude) * (appearance.yMax - appearance.yMin)
     }
 
     var body: some View {
         List {
             Section("Chart") {
-                if enabled.isEmpty {
-                    Text("Check a measurement below to overlay it.").foregroundStyle(.secondary)
-                } else {
-                    chart
-                }
-                Picker("Range", selection: $hours) {
+                header
+                chart
+                Text("Right axis: glucose in mg/dl. Left axis: the checked measurement.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Picker("Range", selection: $hours.onChange { scrollPosition = latestPosition }) {
                     ForEach(Self.rangeHours, id: \.self) { Text($0 < 48 ? "\($0) h" : "\($0 / 24) d").tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -137,7 +156,13 @@ struct EvaluateView: View {
             } footer: {
                 Text("Compare a model's prediction at a chosen moment with what glucose actually did.")
             }
-            Section("Glucose") { toggle(.glucose) }
+            Section {
+                toggle(.glucose)
+            } header: {
+                Text("Glucose")
+            } footer: {
+                Text("Check one other measurement to plot it on the left axis. Checking another replaces it.")
+            }
             Section {
                 ForEach(EvaluateSeries.insulinParts) { toggle($0) }
             } header: {
@@ -156,11 +181,29 @@ struct EvaluateView: View {
         .task { await biometrics.load() }
     }
 
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            if let latest = latestGlucose {
+                Text(latest.milligramsPerDeciliter.formatted(.number.precision(.fractionLength(0)))).font(.largeTitle.bold())
+                Text("mg/dl").foregroundStyle(.secondary)
+                if let trend = GlucoseTrendCalculator.trend(of: feed.readings) {
+                    Image(systemName: trend.symbolName).font(.title2)
+                }
+                Spacer()
+                Text(latest.date, style: .time).foregroundStyle(.secondary)
+            } else {
+                Text("No glucose readings yet.").foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private func toggle(_ series: EvaluateSeries) -> some View {
         let count = visible(series).count
         return Toggle(isOn: Binding(
-            get: { enabled.contains(series) },
-            set: { on in if on { enabled.insert(series) } else { enabled.remove(series) } })) {
+            get: { series == .glucose ? showGlucose : secondary == series },
+            set: { on in
+                if series == .glucose { showGlucose = on } else { secondary = on ? series : nil }
+            })) {
             HStack {
                 Circle().fill(series.color).frame(width: 10, height: 10)
                 VStack(alignment: .leading, spacing: 2) {
@@ -181,24 +224,84 @@ struct EvaluateView: View {
     }
 
     private var chart: some View {
-        Chart {
-            ForEach(EvaluateSeries.allCases.filter { enabled.contains($0) }) { series in
-                ForEach(Array(scaled(series).enumerated()), id: \.offset) { _, point in
+        let axis = secondary.flatMap(secondaryAxis)
+        return Chart {
+            if showGlucose {
+                ForEach(feed.readings.filter { domain.contains($0.date) }) { reading in
+                    LineMark(x: .value("Time", reading.date), y: .value("mg/dl", reading.milligramsPerDeciliter),
+                             series: .value("Series", "Glucose"))
+                        .foregroundStyle(EvaluateSeries.glucose.color)
+                }
+            }
+            if let series = secondary, let axis {
+                ForEach(Array(visible(series).enumerated()), id: \.offset) { _, point in
                     if series == .sleep || series == .bolus {
-                        PointMark(x: .value("Time", point.date), y: .value("Scaled", point.value))
+                        PointMark(x: .value("Time", point.date), y: .value("Value", onPrimary(point.value, axis)))
                             .foregroundStyle(series.color)
                     } else {
-                        LineMark(x: .value("Time", point.date), y: .value("Scaled", point.value),
+                        LineMark(x: .value("Time", point.date), y: .value("Value", onPrimary(point.value, axis)),
                                  series: .value("Series", series.label))
                             .foregroundStyle(series.color)
                     }
                 }
             }
+            if appearance.showNowMarker {
+                RuleMark(x: .value("Now", Date()))
+                    .foregroundStyle(Color.secondary.opacity(0.6))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
+            }
         }
         .chartXScale(domain: domain)
-        .chartYScale(domain: 0...1)
-        .chartYAxis(.hidden)
-        .frame(height: 240)
+        .chartYScale(domain: appearance.yDomain)
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: appearance.yTicks) { _ in
+                if appearance.gridMode.showsHorizontal {
+                    AxisGridLine().foregroundStyle(Color.primary.opacity(appearance.gridOpacity))
+                }
+                AxisValueLabel()
+            }
+            if let series = secondary, let axis {
+                AxisMarks(position: .leading, values: appearance.yTicks) { value in
+                    if value.index <= axis.intervals {
+                        AxisValueLabel {
+                            Text((axis.min + axis.step * Double(value.index)).formatted(.number.precision(.fractionLength(0...1))))
+                                .foregroundStyle(series.color)
+                        }
+                    }
+                }
+            }
+        }
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .hour, count: ChartAxisLabels.tickHours(visibleHours: Double(hours)))) { value in
+                if appearance.gridMode.showsVertical {
+                    AxisGridLine().foregroundStyle(Color.primary.opacity(appearance.gridOpacity))
+                }
+                AxisTick()
+                if let date = value.as(Date.self) {
+                    AxisValueLabel(ChartAxisLabels.label(for: date, visibleHours: Double(hours)))
+                }
+            }
+        }
+        .chartScrollableAxes(.horizontal)
+        .chartXVisibleDomain(length: visibleSeconds)
+        .chartScrollPosition(x: $scrollPosition)
+        .simultaneousGesture(
+            MagnifyGesture()
+                .onChanged { value in
+                    let base = pinchBase ?? Double(hours)
+                    pinchBase = base
+                    hours = Int(ChartAppearance.clamp(base / value.magnification, 1, Self.historyHours).rounded())
+                }
+                .onEnded { _ in pinchBase = nil }
+        )
+        .frame(height: 260)
+        .onAppear { scrollPosition = latestPosition }
+    }
+}
+
+extension Binding {
+    func onChange(_ action: @escaping () -> Void) -> Binding<Value> {
+        Binding(get: { wrappedValue }, set: { wrappedValue = $0; action() })
     }
 }
 

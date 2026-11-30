@@ -164,7 +164,7 @@ final class AcceptedFoodStore: ObservableObject {
 
 /// Carbs are written in c and protein in p; fat stays in g.
 private func gramsText(_ grams: Double?, unit: String = "g") -> String {
-    grams.map { "\($0.formatted()) \(unit)" } ?? "Unavailable"
+    grams.map { "\($0.formatted()) \(unit)" } ?? "—"
 }
 
 struct MacroPieChart: View {
@@ -261,7 +261,7 @@ private struct ManageView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
+                ScreenMenu(name: "Manage", chart: .manage) {
                     Button("Dose log") { trace("Menu", "Dose log"); showLog = true }
                     Button("Troubleshooting") { trace("Menu", "Troubleshooting"); showTroubleshooting = true }
                     Button("Logs") { trace("Menu", "Logs"); showLogs = true }
@@ -270,8 +270,6 @@ private struct ManageView: View {
                     Button("Service connections") { trace("Menu", "Service connections"); showServices = true }
                     Button("Biometric stream") { trace("Menu", "Biometric stream"); showStream = true }
                     Button("Safety limits") { trace("Menu", "Safety limits"); showLimits = true }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
                 }
             }
         }
@@ -562,6 +560,11 @@ private struct SectionRootView: View {
                 ManageView()
             } else if section == .evaluate {
                 EvaluateView()
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            ScreenMenu(name: "Evaluate", chart: .evaluate) {}
+                        }
+                    }
             } else {
                 ZStack {
                     Color(red: 0.96, green: 0.97, blue: 0.99)
@@ -587,6 +590,9 @@ private struct SectionRootView: View {
 }
 
 private struct FoodSectionView: View {
+    @State private var showLog = false
+    @State private var showLogs = false
+
     var body: some View {
         GeometryReader { geometry in
             let panelWidth = min(geometry.size.width * 0.86, 440.0)
@@ -635,6 +641,16 @@ private struct FoodSectionView: View {
         }
         .navigationTitle("Food")
         .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                ScreenMenu(name: "Food", chart: nil) {
+                    Button("Dose log") { trace("Menu", "Food dose log"); showLog = true }
+                    Button("Logs") { trace("Menu", "Food logs"); showLogs = true }
+                }
+            }
+        }
+        .sheet(isPresented: $showLog) { DoseLogView() }
+        .sheet(isPresented: $showLogs) { NavigationStack { AllLogsView() } }
     }
 }
 

@@ -106,12 +106,12 @@ struct EvaluateView: View {
     /// Glucose plus the logged meals and delivered boluses, for the models to use.
     private var predictionContext: ForecastContext {
         ForecastContext(
-            readings: feed.readings,
+            readings: feed.withManual,
             foods: loggedMeals.map { FoodEvent(time: $0.mealTime, carbohydrates: $0.carbs, protein: $0.protein, fat: $0.fat) },
             doses: actions.insulinDoses.filter { $0.kind == .bolus }.map { DoseEvent(time: $0.start, units: $0.units) })
     }
 
-    private var latestGlucose: GlucoseReading? { feed.readings.last }
+    private var latestGlucose: GlucoseReading? { feed.latest }
 
     private func points(for series: EvaluateSeries) -> [(date: Date, value: Double)] {
         switch series {
@@ -247,6 +247,14 @@ struct EvaluateView: View {
                     LineMark(x: .value("Time", reading.date), y: .value("mg/dl", reading.milligramsPerDeciliter),
                              series: .value("Series", "Glucose \(glucoseSegments[index])"))
                         .foregroundStyle(EvaluateSeries.glucose.color)
+                }
+            }
+            if showGlucose {
+                ForEach(feed.manual.filter { domain.contains($0.date) }) { entry in
+                    PointMark(x: .value("Time", entry.date), y: .value("mg/dl", entry.milligramsPerDeciliter))
+                        .symbol(.diamond)
+                        .symbolSize(70)
+                        .foregroundStyle(.red)
                 }
             }
             if let series = secondary, let axis {

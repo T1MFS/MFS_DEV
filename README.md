@@ -122,6 +122,10 @@ Evaluate > Predictions compares what swappable models predicted at a chosen mome
 
 Rebuild the bundle with `git clone https://github.com/openaps/oref0.git /tmp/oref0 && node tools/oref/build.js /tmp/oref0`, test with `node tools/oref/test.js`. Contract and limits: [docs/PREDICTION_API.md](docs/PREDICTION_API.md).
 
+## Fingersticks
+
+Manage > Fingerstick > **Add fingerstick** takes a meter reading (20-600 mg/dl, time defaults to now and can be set earlier). A fingerstick wins over the sensor at its own moment; sensor readings after it are pulled by the difference, which fades to zero over 20 minutes on a smootherstep curve (no kink at either end). Readings before it are untouched, close fingersticks do not stack (the newest in force wins), and the sensor history on disk is never changed. Charts show fingersticks as red diamonds; the sensor line, models, dose recommendation and prediction start use the corrected series and the fingerstick as the latest value. Each fingerstick is also written as a Tidepool `smbg` record (subtype manual). Swipe an entry in the list to delete it; this removes its `smbg` record too. Stale-sensor checks still use the sensor's own last reading.
+
 ## Record database
 
 `Sources/RecordDatabase.swift` is a SwiftData store (kept across app updates) for every Tidepool extended data type (`TidepoolDataType`, mirroring `datatype.v1.yaml`). Each datum is a `DataRecord` holding its upload-ready JSON plus type, time, origin, a group id and upload state (`local`, `pending`, `uploaded`, `failed`). Food adds a `FoodEntry` (entry method: barcode, table or photo; the picture; totals) with a `FoodItemRecord` per row (servings, barcode, brand, all nutrients per 100 g). Nothing is uploaded automatically.

@@ -107,3 +107,20 @@ enum DualAxis {
         return 10 * mag
     }
 }
+
+/// Splits a time-ordered series wherever the gap between neighbours exceeds `maxGap`, so the chart
+/// draws separate segments instead of a line across missing data.
+enum ChartGaps {
+    static let maxGap: TimeInterval = 30 * 60
+
+    /// Segment number for each date; it increases after every gap larger than `maxGap`.
+    static func segmentIDs(_ dates: [Date], maxGap: TimeInterval = ChartGaps.maxGap) -> [Int] {
+        var id = 0
+        var result: [Int] = []
+        for (index, date) in dates.enumerated() {
+            if index > 0, date.timeIntervalSince(dates[index - 1]) > maxGap { id += 1 }
+            result.append(id)
+        }
+        return result
+    }
+}

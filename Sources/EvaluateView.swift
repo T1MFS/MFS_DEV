@@ -237,7 +237,7 @@ struct EvaluateView: View {
             }
             if let series = secondary, let axis {
                 let points = visible(series)
-                let segments = ChartGaps.segmentIDs(points.map(\.date))
+                let segments = ChartGaps.segmentIDs(points.map(\.date), paired: series == .basal)
                 ForEach(Array(points.enumerated()), id: \.offset) { index, point in
                     if series == .sleep || series == .bolus {
                         PointMark(x: .value("Time", point.date), y: .value("Value", onPrimary(point.value, axis)))

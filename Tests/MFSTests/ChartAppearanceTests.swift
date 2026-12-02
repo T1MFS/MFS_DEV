@@ -38,4 +38,10 @@ final class ChartAppearanceTests: XCTestCase {
         XCTAssertEqual(ChartGaps.segmentIDs(dates), [0, 0, 0, 1, 1])
         XCTAssertEqual(ChartGaps.segmentIDs(dates.prefix(3).map { $0 }), [0, 0, 0])
     }
+
+    func testPairedSpansKeepLongDeliveriesConnected() {
+        let t = Date(timeIntervalSince1970: 0)
+        let dates = [0, 60, 70, 130, 200, 260].map { t.addingTimeInterval(Double($0) * 60) }
+        XCTAssertEqual(ChartGaps.segmentIDs(dates, paired: true), [0, 0, 0, 0, 1, 1])
+    }
 }

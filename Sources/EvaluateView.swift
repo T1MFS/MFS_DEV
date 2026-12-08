@@ -83,6 +83,7 @@ struct EvaluateView: View {
     @Query private var loggedMeals: [FoodEntry]
     @StateObject private var biometrics = EvaluateBiometrics()
     @ObservedObject private var appearanceStore = ChartAppearanceStore.shared
+    @State private var seriesExpanded = false
     @State private var showGlucose = true
     @State private var secondary: EvaluateSeries?
     @State private var hours = 24
@@ -151,6 +152,7 @@ struct EvaluateView: View {
 
     var body: some View {
         List {
+            StatsSection(readings: feed.withManual, hours: hours)
             Section("Chart") {
                 header
                 chart
@@ -171,25 +173,16 @@ struct EvaluateView: View {
                 Text("Compare a model's prediction at a chosen moment with what glucose actually did.")
             }
             Section {
-                toggle(.glucose)
-            } header: {
-                Text("Glucose")
-            } footer: {
-                Text("Check one other measurement to plot it on the left axis. Checking another replaces it.")
-            }
-            Section {
-                ForEach(EvaluateSeries.insulinParts) { toggle($0) }
-            } header: {
-                Text("Insulin")
-            } footer: {
-                Text("From the paired pump's history. Insulin on board counts boluses only, using Loop's rapid-acting model (6 h, 75 min peak).")
-            }
-            Section {
-                ForEach(EvaluateSeries.biometrics) { toggle($0) }
-            } header: {
-                Text("Biometrics")
-            } footer: {
-                if let message = biometrics.message { Text(message) }
+                DisclosureGroup("Chart series", isExpanded: $seriesExpanded) {
+                    seriesHeader("Glucose")
+                    toggle(.glucose)
+                    seriesHeader("Insulin")
+                    ForEach(EvaluateSeries.insulinParts) { toggle($0) }
+                    seriesHeader("Biometrics")
+                    ForEach(EvaluateSeries.biometrics) { toggle($0) }
+                    Text("Check one other measurement to plot it on the left axis; checking another replaces it. Insulin is from the paired pump's history, and insulin on board counts boluses only, using Loop's rapid-acting model (6 h, 75 min peak).\(biometrics.message.map { " " + $0 } ?? "")")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             }
         }
         .task { await biometrics.load() }
@@ -209,6 +202,10 @@ struct EvaluateView: View {
                 Text("No glucose readings yet.").foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func seriesHeader(_ title: String) -> some View {
+        Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
     }
 
     private func toggle(_ series: EvaluateSeries) -> some View {

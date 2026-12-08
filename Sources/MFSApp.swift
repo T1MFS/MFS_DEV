@@ -587,7 +587,7 @@ private struct SectionRootView: View {
             }
         }
         .navigationTitle(section.rawValue)
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -642,7 +642,7 @@ private struct FoodSectionView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle("Food")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 ScreenMenu(name: "Food", chart: nil) {

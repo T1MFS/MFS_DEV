@@ -27,6 +27,8 @@ struct DeviceStatusRow: Equatable, Identifiable {
     let title: String
     let text: String
     let isRed: Bool
+    /// Set for expiry rows; tapping the row swaps the countdown for this date and time.
+    var expiresAt: Date? = nil
     var id: String { title }
 }
 
@@ -35,9 +37,7 @@ enum DeviceExpiry {
         let seconds = date.timeIntervalSince(now)
         guard seconds > 0 else { return "expired" }
         let minutes = Int(seconds / 60)
-        if minutes < 60 { return "\(minutes) min" }
-        let hours = minutes / 60
-        return hours < 48 ? "\(hours) h \(minutes % 60) min" : "\(hours / 24) d \(hours % 24) h"
+        return String(format: "%d:%02d:%02d", minutes / 1440, minutes / 60 % 24, minutes % 60)
     }
 
     static func rows(cgmExpiresAt: Date?, libreStartedAt: Date? = nil, podExpiresAt: Date?, reservoirUnits: Double?, settings: ExpirySettings, now: Date = Date()) -> [DeviceStatusRow] {
@@ -45,11 +45,11 @@ enum DeviceExpiry {
         let libreExpiresAt = libreStartedAt.map { $0.addingTimeInterval(settings.libreLifespanDays * 86400) }
         if let cgmExpiresAt = cgmExpiresAt ?? libreExpiresAt {
             rows.append(DeviceStatusRow(title: "CGM expires in", text: remaining(until: cgmExpiresAt, now: now),
-                                        isRed: cgmExpiresAt.timeIntervalSince(now) <= settings.cgmRedHours * 3600))
+                                        isRed: cgmExpiresAt.timeIntervalSince(now) <= settings.cgmRedHours * 3600, expiresAt: cgmExpiresAt))
         }
         if let podExpiresAt {
             rows.append(DeviceStatusRow(title: "Pod expires in", text: remaining(until: podExpiresAt, now: now),
-                                        isRed: podExpiresAt.timeIntervalSince(now) <= settings.podRedHours * 3600))
+                                        isRed: podExpiresAt.timeIntervalSince(now) <= settings.podRedHours * 3600, expiresAt: podExpiresAt))
         }
         if let units = reservoirUnits, units <= settings.insulinShowUnits {
             rows.append(DeviceStatusRow(title: "Insulin left", text: "\(units.formatted(.number.precision(.fractionLength(0...1)))) u",

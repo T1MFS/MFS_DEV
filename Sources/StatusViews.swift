@@ -71,6 +71,7 @@ struct DeviceStatusSection: View {
     @EnvironmentObject private var actions: DeviceActions
     @ObservedObject private var store = ExpirySettingsStore.shared
     @State private var tick = 0
+    @State private var showDates: Set<String> = []
 
     var body: some View {
         let _ = tick
@@ -83,8 +84,21 @@ struct DeviceStatusSection: View {
             if !rows.isEmpty {
                 Section {
                     ForEach(rows) { row in
-                        LabeledContent(row.title) {
-                            Text(row.text).foregroundStyle(row.isRed ? Color.red : Color.primary)
+                        let asDate = row.expiresAt != nil && showDates.contains(row.id)
+                        LabeledContent(asDate ? row.title.replacingOccurrences(of: " in", with: " at") : row.title) {
+                            Group {
+                                if asDate, let date = row.expiresAt {
+                                    Text(date.formatted(date: .abbreviated, time: .shortened))
+                                } else {
+                                    Text(row.text)
+                                }
+                            }
+                            .foregroundStyle(row.isRed ? Color.red : Color.primary)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            guard row.expiresAt != nil else { return }
+                            if showDates.contains(row.id) { showDates.remove(row.id) } else { showDates.insert(row.id) }
                         }
                     }
                 }

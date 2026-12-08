@@ -49,8 +49,9 @@ final class StatsAndExpiryTests: XCTestCase {
         let settings = ExpirySettings()
         let rows = DeviceExpiry.rows(cgmExpiresAt: nil, libreStartedAt: t0.addingTimeInterval(-13 * 86400), podExpiresAt: nil,
                                      reservoirUnits: nil, settings: settings, now: t0)
-        XCTAssertEqual(rows.first?.text, "1 d 0 h")
+        XCTAssertEqual(rows.first?.text, "1:00:00")
         XCTAssertEqual(rows.first?.isRed, false)
         XCTAssertEqual(DeviceExpiry.remaining(until: t0.addingTimeInterval(-1), now: t0), "expired")
+        XCTAssertEqual(DeviceExpiry.remaining(until: t0.addingTimeInterval(2 * 86400 + 5 * 3600 + 7 * 60 + 30), now: t0), "2:05:07")
     }
 }

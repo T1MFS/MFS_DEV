@@ -28,6 +28,12 @@ final class Libre3GlucoseHost: CGMHostBase, ObservableObject, DeviceConnection {
 
     var hasConnectedDevice: Bool { isEnabled }
 
+    /// When the current sensor started: activation, else pairing. nil when no sensor is known.
+    var sensorStartedAt: Date? {
+        guard manager.state.sensorSerial != nil else { return nil }
+        return manager.state.activatedAt ?? manager.state.lastPairedAt
+    }
+
     /// Facts about the paired sensor, for the Troubleshooting screen.
     var diagnosticSnapshot: [(String, String)] {
         let state = manager.state

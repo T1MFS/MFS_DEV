@@ -216,6 +216,7 @@ private struct ManageView: View {
 
     var body: some View {
         List {
+            DeviceStatusSection()
             GlucoseView()
             ManualGlucoseSection()
             DosingSection()
@@ -262,7 +263,7 @@ private struct ManageView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                ScreenMenu(name: "Manage", chart: .manage) {
+                ScreenMenu(name: "Manage", chart: .manage, settingsTitle: "Status limits", settings: AnyView(ExpirySettingsView())) {
                     Button("Dose log") { trace("Menu", "Dose log"); showLog = true }
                     Button("Troubleshooting") { trace("Menu", "Troubleshooting"); showTroubleshooting = true }
                     Button("Logs") { trace("Menu", "Logs"); showLogs = true }
@@ -563,7 +564,7 @@ private struct SectionRootView: View {
                 EvaluateView()
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
-                            ScreenMenu(name: "Evaluate", chart: .evaluate) {}
+                            ScreenMenu(name: "Evaluate", chart: .evaluate, settingsTitle: "Stats limits", settings: AnyView(StatsSettingsView())) {}
                         }
                     }
             } else {

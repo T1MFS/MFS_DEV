@@ -4,18 +4,25 @@ import SwiftUI
 struct ScreenMenu<Items: View>: View {
     let name: String
     var chart: ChartScreen?
+    var settingsTitle: String?
+    var settings: AnyView?
     @ViewBuilder var items: () -> Items
     @State private var showAppearance = false
+    @State private var showSettings = false
 
     var body: some View {
         Menu {
             items()
+            if let settingsTitle, settings != nil {
+                Button(settingsTitle) { trace("Menu", "\(name) \(settingsTitle)"); showSettings = true }
+            }
             if chart != nil {
                 Button("Appearance") { trace("Menu", "\(name) appearance"); showAppearance = true }
             }
         } label: {
             Image(systemName: "ellipsis.circle")
         }
+        .sheet(isPresented: $showSettings) { settings }
         .sheet(isPresented: $showAppearance) {
             if let chart { AppearanceView(screen: chart) }
         }

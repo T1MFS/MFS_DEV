@@ -122,6 +122,12 @@ Evaluate > Predictions compares what swappable models predicted at a chosen mome
 
 Rebuild the bundle with `git clone https://github.com/openaps/oref0.git /tmp/oref0 && node tools/oref/build.js /tmp/oref0`, test with `node tools/oref/test.js`. Contract and limits: [docs/PREDICTION_API.md](docs/PREDICTION_API.md).
 
+## Evaluate stats, series menu and device status
+
+Evaluate opens with a collapsing **Stats** section for the chart's range: predicted A1C (glucose management indicator, 3.31 + 0.02392 x average mg/dl), average glucose, standard deviation, and the percentage of time below and above limits you set in the toolbar menu > Stats limits. Readings are weighted by the time they cover, and data gaps over 30 minutes add nothing. Late meal dosing stats are not there yet; they depend on missed meal detection ([docs/MISSED_MEAL_DETECTION.md](docs/MISSED_MEAL_DETECTION.md)). The measurements you can plot now sit in a collapsing **Chart series** section.
+
+Manage starts with a small status strip: when the CGM expires (G7 from the sensor; Libre from its start plus a lifespan, 14 days by default), when the pod expires, and the insulin left once it is at or below a show level. Each turns red past the limits in the toolbar menu > Status limits (CGM 24 h, pod 8 h, insulin 20 u by default; the insulin row shows at 50 u).
+
 ## Fingersticks
 
 Manage > Fingerstick > **Add fingerstick** takes a meter reading (20-600 mg/dl, time defaults to now and can be set earlier). A fingerstick wins over the sensor at its own moment; sensor readings after it are pulled by the difference, which fades to zero over 20 minutes on a smootherstep curve (no kink at either end). Readings before it are untouched, close fingersticks do not stack (the newest in force wins), and the sensor history on disk is never changed. Charts show fingersticks as red diamonds; the sensor line, models, dose recommendation and prediction start use the corrected series and the fingerstick as the latest value. Each fingerstick is also written as a Tidepool `smbg` record (subtype manual). Swipe an entry in the list to delete it; this removes its `smbg` record too. Stale-sensor checks still use the sensor's own last reading.

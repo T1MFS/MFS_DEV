@@ -11,6 +11,8 @@ class CGMHostBase: NSObject, CGMManagerDelegate {
 
     /// Name used for this host in the diagnostics log.
     let diagnosticsName: String
+    /// Set for trial sources: readings are shown but not saved to the glucose history.
+    var trialSource: String?
 
     init(feed: GlucoseFeed, queueLabel: String) {
         self.feed = feed
@@ -53,7 +55,7 @@ class CGMHostBase: NSObject, CGMManagerDelegate {
         }
         DispatchQueue.main.async {
             let before = self.feed.readings.count
-            self.feed.merge(new)
+            if let trialSource = self.trialSource { self.feed.mergeTrial(source: trialSource, new) } else { self.feed.merge(new) }
             let added = self.feed.readings.count - before
             log.update(name) { $0.samplesMerged += added }
             if added < new.count { log.record(name, "\(new.count - added) sample(s) skipped as duplicates by timestamp") }

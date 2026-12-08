@@ -9,6 +9,8 @@ final class GlucoseFeed: ObservableObject {
     @Published private(set) var readings: [GlucoseReading]
     @Published private(set) var manual: [ManualGlucose]
     private var raw: [GlucoseReading]
+    /// Readings from trial sources (Apple Health, simulators), by source. Never saved, and shown only while a source is on.
+    private var trial: [String: [GlucoseReading]] = [:]
     private let store: HistoryStore<GlucoseReading>?
     private let manualStore: HistoryStore<ManualGlucose>?
 
@@ -25,8 +27,13 @@ final class GlucoseFeed: ObservableObject {
         withManual = GlucoseCorrection.withManual(corrected: corrected, manual: fingersticks)
     }
 
-    /// Sensor readings as the sensor reported them.
-    var sensorReadings: [GlucoseReading] { raw }
+    /// Sensor readings as the sensor reported them, plus any trial readings that fall at other times.
+    var sensorReadings: [GlucoseReading] {
+        guard trial.values.contains(where: { !$0.isEmpty }) else { return raw }
+        let known = Set(raw.map(\.date))
+        let extra = trial.values.flatMap { $0 }.filter { !known.contains($0.date) }
+        return Dictionary(grouping: raw + extra, by: \.date).compactMap { $0.value.first }.sorted { $0.date < $1.date }
+    }
 
     /// Corrected sensor readings with the fingersticks included, for models and dosing.
     private(set) var withManual: [GlucoseReading]
@@ -41,6 +48,20 @@ final class GlucoseFeed: ObservableObject {
         raw = (raw + added).sorted { $0.date < $1.date }
         store?.save(raw)
         recompute()
+    }
+
+    /// Replaces what one trial source has supplied. An empty list switches that source off.
+    func setTrial(source: String, _ readings: [GlucoseReading]) {
+        trial[source] = readings
+        recompute()
+    }
+
+    /// Adds to what one trial source has supplied, skipping times it already has.
+    func mergeTrial(source: String, _ readings: [GlucoseReading]) {
+        let have = Set((trial[source] ?? []).map(\.date))
+        let added = readings.filter { !have.contains($0.date) }
+        guard !added.isEmpty else { return }
+        setTrial(source: source, (trial[source] ?? []) + added)
     }
 
     @discardableResult
@@ -61,7 +82,7 @@ final class GlucoseFeed: ObservableObject {
     }
 
     private func recompute() {
-        let corrected = GlucoseCorrection.corrected(cgm: raw, manual: manual)
+        let corrected = GlucoseCorrection.corrected(cgm: sensorReadings, manual: manual)
         withManual = GlucoseCorrection.withManual(corrected: corrected, manual: manual)
         readings = corrected
     }

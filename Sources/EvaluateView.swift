@@ -129,7 +129,7 @@ struct EvaluateView: View {
 
     private var dataKey: DataKey {
         DataKey(readings: feed.readings.count, lastReading: feed.readings.last?.date, manual: feed.manual.count,
-                pumpEvents: actions.omnipod?.history.count ?? 0,
+                pumpEvents: (actions.omnipod?.history.count ?? 0) + actions.externalDoses.count,
                 biometricSamples: biometrics.samples.values.reduce(0) { $0 + $1.count }, futureHours: appearance.futureHours)
     }
 

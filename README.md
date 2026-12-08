@@ -172,3 +172,7 @@ Every tab has the same ellipsis menu at top right with its own items. Manage and
 Charts scroll sideways and pinch to zoom; the hour buttons are shortcuts. Time labels show a day letter (M, T, W, Th, F, Sa, Su) at midnight, hours elsewhere, and minutes when zoomed in. Evaluate plots glucose on the right axis and one other checked measurement on the left axis with the same number of intervals, so gridlines line up. Not compiled or run on a device yet.
 
 Lines are split wherever sensor data has a gap of more than 30 minutes (ChartGaps.maxGap), so the chart shows separate segments instead of a line across missing data. Not compiled or run on a device yet.
+
+## Trial sources (Manage > Trial)
+
+Preview MFS without pairing a device. **Apple Health** reads glucose and insulin delivery that Loop or iAPS save to Health (read-only; pod and sensor expiry are not in Health). **Simulator** uses LoopKit's simulated CGM plus a fixed simulated insulin pattern, since MFS never sends pump commands. Trial data appears on the charts and in insulin on board, is held in memory, and is never saved to the glucose history; turning a source off removes it.

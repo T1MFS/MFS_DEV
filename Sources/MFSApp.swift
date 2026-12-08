@@ -38,6 +38,7 @@ struct MFSApp: App {
     private let cgmHosts: [AnyObject]
     private let fetchGlucose: () -> Void
     @StateObject private var deviceActions: DeviceActions
+    @StateObject private var trial: TrialController
     @State private var selectedSection: MFSSection = .manage
     @State private var managePath = NavigationPath()
     @State private var foodPath = NavigationPath()
@@ -75,7 +76,9 @@ struct MFSApp: App {
         }
         let fetch = fetchGlucose
         let libreHost = cgmHosts.compactMap { $0 as? Libre3GlucoseHost }.first
-        _deviceActions = StateObject(wrappedValue: DeviceActions(sourceName: sourceName, g7: g7Host, libre3: libreHost, omnipod: omnipodReader, refreshGlucose: fetch))
+        let actions = DeviceActions(sourceName: sourceName, g7: g7Host, libre3: libreHost, omnipod: omnipodReader, refreshGlucose: fetch)
+        _deviceActions = StateObject(wrappedValue: actions)
+        _trial = StateObject(wrappedValue: TrialController(feed: feed, actions: actions))
     }
 
     var body: some Scene {
@@ -117,6 +120,7 @@ struct MFSApp: App {
             .environmentObject(biometricStream)
             .environmentObject(glucoseFeed)
             .environmentObject(deviceActions)
+            .environmentObject(trial)
             .onAppear {
                 fetchGlucose()
                 biometricStream.connections = { [serviceStore] in serviceStore.connections }
@@ -199,6 +203,7 @@ private struct ManageView: View {
     @State private var showDevices = false
     @State private var showProfiles = false
     @State private var showServices = false
+    @State private var showTrial = false
     @State private var showStream = false
     @State private var showLog = false
     @State private var showLogs = false
@@ -271,6 +276,7 @@ private struct ManageView: View {
                     Button("Insulin profiles") { trace("Menu", "Insulin profiles"); showProfiles = true }
                     Button("Service connections") { trace("Menu", "Service connections"); showServices = true }
                     Button("Biometric stream") { trace("Menu", "Biometric stream"); showStream = true }
+                    Button("Trial") { trace("Menu", "Trial"); showTrial = true }
                     Button("Safety limits") { trace("Menu", "Safety limits"); showLimits = true }
                 }
             }
@@ -298,6 +304,7 @@ private struct ManageView: View {
         .sheet(isPresented: $showProfiles) { InsulinProfilesView() }
         .sheet(isPresented: $showLimits) { SafetyLimitsView() }
         .sheet(isPresented: $showServices) { ServiceConnectionsView() }
+        .sheet(isPresented: $showTrial) { TrialView() }
         .sheet(isPresented: $showStream) { BiometricStreamView() }
     }
 }
@@ -367,6 +374,8 @@ final class DeviceActions: ObservableObject {
     let g7: G7GlucoseHost?
     let libre3: Libre3GlucoseHost?
     let omnipod: OmnipodHistoryReader?
+    /// Insulin from trial sources (Apple Health, simulators). Not saved.
+    @Published var externalDoses: [InsulinDose] = []
 
     init(sourceName: String, g7: G7GlucoseHost? = nil, libre3: Libre3GlucoseHost? = nil, omnipod: OmnipodHistoryReader? = nil, refreshGlucose: @escaping () -> Void) {
         self.sourceName = sourceName

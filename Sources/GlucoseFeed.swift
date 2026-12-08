@@ -20,14 +20,16 @@ final class GlucoseFeed: ObservableObject {
         let fingersticks = (manualStore?.load() ?? []).sorted { $0.date < $1.date }
         raw = loaded
         manual = fingersticks
-        readings = GlucoseCorrection.corrected(cgm: loaded, manual: fingersticks)
+        let corrected = GlucoseCorrection.corrected(cgm: loaded, manual: fingersticks)
+        readings = corrected
+        withManual = GlucoseCorrection.withManual(corrected: corrected, manual: fingersticks)
     }
 
     /// Sensor readings as the sensor reported them.
     var sensorReadings: [GlucoseReading] { raw }
 
     /// Corrected sensor readings with the fingersticks included, for models and dosing.
-    var withManual: [GlucoseReading] { GlucoseCorrection.withManual(corrected: readings, manual: manual) }
+    private(set) var withManual: [GlucoseReading]
 
     /// The newest glucose, whether from the sensor or a fingerstick.
     var latest: GlucoseReading? { withManual.last }
@@ -59,6 +61,8 @@ final class GlucoseFeed: ObservableObject {
     }
 
     private func recompute() {
-        readings = GlucoseCorrection.corrected(cgm: raw, manual: manual)
+        let corrected = GlucoseCorrection.corrected(cgm: raw, manual: manual)
+        withManual = GlucoseCorrection.withManual(corrected: corrected, manual: manual)
+        readings = corrected
     }
 }

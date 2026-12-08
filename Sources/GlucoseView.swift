@@ -21,6 +21,12 @@ struct GlucoseView: View {
     @State private var spanHours = 3.0
     @State private var pinchBase: Double?
     @State private var scrollPosition = Date()
+    /// Forecast shown on the chart. Recomputed at most once a second after something it depends on changes, not on every redraw.
+    @State private var forecast: [ForecastPoint] = []
+    @State private var forecastTask: Task<Void, Never>?
+    @State private var forecastAt = Date.distantPast
+    /// Where the meal dot is while it is being dragged; the meal time itself is only changed when the finger lifts.
+    @State private var dragTime: Date?
 
     private var appearance: ChartAppearance { appearanceStore.manage }
     /// Time shown to the right of the latest reading, set in Appearance (0 to 6 h).
@@ -58,7 +64,17 @@ struct GlucoseView: View {
             sensitivityMgdlPerUnit: profileStore.segment(at: Date())?.sensitivityMgdlPerUnit, pastDoses: past)
     }
 
-    private var forecast: [ForecastPoint] { forecaster.points(context: context, horizon: window) }
+    private func requestForecast() {
+        guard forecastTask == nil else { return }
+        let wait = max(0.05, 1 - Date().timeIntervalSince(forecastAt))
+        forecastTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else { return }
+            forecast = forecaster.points(context: context, horizon: window)
+            forecastAt = Date()
+            forecastTask = nil
+        }
+    }
 
     var body: some View {
         Group {
@@ -190,7 +206,15 @@ struct GlucoseView: View {
         .chartScrollPosition(x: $scrollPosition)
         .chartOverlay { proxy in mealMarker(proxy) }
         .frame(height: 260)
-        .onAppear { scrollPosition = latestPosition }
+        .onAppear { scrollPosition = latestPosition; requestForecast() }
+        .onDisappear { forecastTask?.cancel(); forecastTask = nil }
+        .onReceive(store.objectWillChange) { requestForecast() }
+        .onReceive(dosing.objectWillChange) { requestForecast() }
+        .onReceive(formulaStore.objectWillChange) { requestForecast() }
+        .onReceive(profileStore.objectWillChange) { requestForecast() }
+        .onReceive(actions.objectWillChange) { requestForecast() }
+        .onReceive(feed.objectWillChange) { requestForecast() }
+        .onChange(of: window) { requestForecast() }
         .onChange(of: readings.last?.date) { old, _ in
             // Follow new readings only while the chart is showing the latest.
             if let old, abs(scrollPosition.timeIntervalSince(old.addingTimeInterval(lookahead - visibleLength))) < 60 {
@@ -209,7 +233,7 @@ struct GlucoseView: View {
         if store.food != nil, let plotFrame = proxy.plotFrame {
             GeometryReader { geometry in
                 let frame = geometry[plotFrame]
-                if let x = proxy.position(forX: mealTime), let y = proxy.position(forY: glucose(at: mealTime)),
+                if let x = proxy.position(forX: dragTime ?? mealTime), let y = proxy.position(forY: glucose(at: dragTime ?? mealTime)),
                    x >= 0, x <= frame.width {
                     Circle()
                         .fill(Color.black.opacity(0.35))
@@ -222,7 +246,11 @@ struct GlucoseView: View {
                                 .onChanged { drag in
                                     guard let date: Date = proxy.value(atX: drag.location.x - frame.origin.x) else { return }
                                     let clamped = min(max(date, domain.lowerBound), domain.upperBound)
-                                    store.mealTime = clamped.snapped(toFiveMinutesFrom: anchor)
+                                    dragTime = clamped.snapped(toFiveMinutesFrom: anchor)
+                                }
+                                .onEnded { _ in
+                                    if let dragTime { store.mealTime = dragTime }
+                                    dragTime = nil
                                 }
                         )
                 }

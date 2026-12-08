@@ -27,6 +27,8 @@ struct DeviceStatusRow: Equatable, Identifiable {
     let title: String
     let text: String
     let isRed: Bool
+    /// Set for expiry rows; tapping the row swaps the countdown for this date and time.
+    var expiresAt: Date? = nil
     var id: String { title }
 }
 
@@ -43,11 +45,11 @@ enum DeviceExpiry {
         let libreExpiresAt = libreStartedAt.map { $0.addingTimeInterval(settings.libreLifespanDays * 86400) }
         if let cgmExpiresAt = cgmExpiresAt ?? libreExpiresAt {
             rows.append(DeviceStatusRow(title: "CGM expires in", text: remaining(until: cgmExpiresAt, now: now),
-                                        isRed: cgmExpiresAt.timeIntervalSince(now) <= settings.cgmRedHours * 3600))
+                                        isRed: cgmExpiresAt.timeIntervalSince(now) <= settings.cgmRedHours * 3600, expiresAt: cgmExpiresAt))
         }
         if let podExpiresAt {
             rows.append(DeviceStatusRow(title: "Pod expires in", text: remaining(until: podExpiresAt, now: now),
-                                        isRed: podExpiresAt.timeIntervalSince(now) <= settings.podRedHours * 3600))
+                                        isRed: podExpiresAt.timeIntervalSince(now) <= settings.podRedHours * 3600, expiresAt: podExpiresAt))
         }
         if let units = reservoirUnits, units <= settings.insulinShowUnits {
             rows.append(DeviceStatusRow(title: "Insulin left", text: "\(units.formatted(.number.precision(.fractionLength(0...1)))) u",

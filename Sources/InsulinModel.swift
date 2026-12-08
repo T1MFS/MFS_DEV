@@ -47,10 +47,19 @@ enum InsulinOnBoard {
     static func timeline(doses: [InsulinDose], from start: Date, to end: Date, step: TimeInterval = 5 * 60,
                          model: InsulinActionModel = InsulinActionModel()) -> [(date: Date, units: Double)] {
         guard step > 0, start <= end else { return [] }
-        return stride(from: 0.0, through: end.timeIntervalSince(start), by: step).map {
-            let date = start.addingTimeInterval($0)
-            return (date, units(at: date, doses: doses, model: model))
+        // Boluses sorted by time; a moving window holds only those still active, so the cost is steps plus doses, not their product.
+        let boluses = doses.filter { $0.kind == .bolus }.sorted { $0.start < $1.start }
+        var lower = 0, upper = 0
+        var result: [(date: Date, units: Double)] = []
+        for offset in stride(from: 0.0, through: end.timeIntervalSince(start), by: step) {
+            let date = start.addingTimeInterval(offset)
+            while upper < boluses.count, boluses[upper].start <= date { upper += 1 }
+            while lower < upper, date.timeIntervalSince(boluses[lower].start) >= model.actionDuration + model.delay { lower += 1 }
+            var total = 0.0
+            for index in lower..<upper { total += boluses[index].units * model.percentRemaining(at: date.timeIntervalSince(boluses[index].start)) }
+            result.append((date, total))
         }
+        return result
     }
 }
 

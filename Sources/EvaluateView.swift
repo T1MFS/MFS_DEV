@@ -84,6 +84,10 @@ struct EvaluateView: View {
     @StateObject private var biometrics = EvaluateBiometrics()
     @ObservedObject private var appearanceStore = ChartAppearanceStore.shared
     @State private var seriesExpanded = false
+    /// The time the chart is laid out around, and the plotted points per series. Both are rebuilt when data changes or each minute,
+    /// not on every redraw: scrolling redraws this view continuously, and recomputing insulin on board or reading `Date()` there froze the chart.
+    @State private var snapshotNow = Date()
+    @State private var plotted: [EvaluateSeries: [(date: Date, value: Double)]] = [:]
     @State private var showGlucose = true
     @State private var secondary: EvaluateSeries?
     @State private var hours = 24
@@ -98,11 +102,11 @@ struct EvaluateView: View {
 
     /// All history plus the future margin; the chart scrolls through it.
     private var domain: ClosedRange<Date> {
-        let now = Date()
+        let now = snapshotNow
         return now.addingTimeInterval(-Self.historyHours * 3600)...now.addingTimeInterval(appearance.futureHours * 3600)
     }
 
-    private var latestPosition: Date { Date().addingTimeInterval(appearance.futureHours * 3600 - visibleSeconds) }
+    private var latestPosition: Date { snapshotNow.addingTimeInterval(appearance.futureHours * 3600 - visibleSeconds) }
 
     /// Glucose plus the logged meals and delivered boluses, for the models to use.
     private var predictionContext: ForecastContext {
@@ -114,26 +118,50 @@ struct EvaluateView: View {
 
     private var latestGlucose: GlucoseReading? { feed.latest }
 
-    private func points(for series: EvaluateSeries) -> [(date: Date, value: Double)] {
-        switch series {
-        case .glucose:
-            return feed.readings.map { ($0.date, $0.milligramsPerDeciliter) }
-        case .insulinOnBoard:
-            let doses = actions.insulinDoses
-            return doses.isEmpty ? [] : InsulinOnBoard.timeline(doses: doses, from: domain.lowerBound, to: domain.upperBound)
-                .map { ($0.date, $0.units) }
-        case .bolus:
-            return actions.insulinDoses.filter { $0.kind == .bolus }.map { ($0.start, $0.units) }
-        case .basal:
-            return actions.insulinDoses.filter { $0.kind == .basal }.flatMap { [($0.start, $0.amount), ($0.end, $0.amount)] }
-        case .heartRate, .heartRateVariability, .sleep:
-            return (series.metric.flatMap { biometrics.samples[$0] } ?? []).map { ($0.time, $0.value) }
-        }
+    private struct DataKey: Equatable {
+        var readings: Int
+        var lastReading: Date?
+        var manual: Int
+        var pumpEvents: Int
+        var biometricSamples: Int
+        var futureHours: Double
     }
 
-    private func visible(_ series: EvaluateSeries) -> [(date: Date, value: Double)] {
-        points(for: series).filter { domain.contains($0.date) }
+    private var dataKey: DataKey {
+        DataKey(readings: feed.readings.count, lastReading: feed.readings.last?.date, manual: feed.manual.count,
+                pumpEvents: actions.omnipod?.history.count ?? 0,
+                biometricSamples: biometrics.samples.values.reduce(0) { $0 + $1.count }, futureHours: appearance.futureHours)
     }
+
+    private func computePoints(for series: EvaluateSeries, doses: [InsulinDose], in domain: ClosedRange<Date>) -> [(date: Date, value: Double)] {
+        let all: [(date: Date, value: Double)]
+        switch series {
+        case .glucose:
+            all = feed.readings.map { ($0.date, $0.milligramsPerDeciliter) }
+        case .insulinOnBoard:
+            all = doses.isEmpty ? [] : InsulinOnBoard.timeline(doses: doses, from: domain.lowerBound, to: domain.upperBound)
+                .map { ($0.date, $0.units) }
+        case .bolus:
+            all = doses.filter { $0.kind == .bolus }.map { ($0.start, $0.units) }
+        case .basal:
+            all = doses.filter { $0.kind == .basal }.flatMap { [($0.start, $0.amount), ($0.end, $0.amount)] }
+        case .heartRate, .heartRateVariability, .sleep:
+            all = (series.metric.flatMap { biometrics.samples[$0] } ?? []).map { ($0.time, $0.value) }
+        }
+        return all.filter { domain.contains($0.date) }
+    }
+
+    private func rebuildPlot() {
+        snapshotNow = Date()
+        let window = domain
+        let doses = actions.insulinDoses
+        var result: [EvaluateSeries: [(date: Date, value: Double)]] = [:]
+        for series in EvaluateSeries.allCases { result[series] = computePoints(for: series, doses: doses, in: window) }
+        plotted = result
+        if scrollPosition > window.upperBound { scrollPosition = latestPosition }
+    }
+
+    private func visible(_ series: EvaluateSeries) -> [(date: Date, value: Double)] { plotted[series] ?? [] }
 
     /// Secondary axis: a nice step and a start so the same number of intervals as the glucose axis covers the data.
     private func secondaryAxis(_ series: EvaluateSeries) -> (min: Double, step: Double, intervals: Int)? {
@@ -186,6 +214,13 @@ struct EvaluateView: View {
             }
         }
         .task { await biometrics.load() }
+        .task(id: dataKey) { rebuildPlot() }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                rebuildPlot()
+            }
+        }
     }
 
     private var header: some View {
@@ -269,7 +304,7 @@ struct EvaluateView: View {
                 }
             }
             if appearance.showNowMarker {
-                RuleMark(x: .value("Now", Date()))
+                RuleMark(x: .value("Now", snapshotNow))
                     .foregroundStyle(Color.secondary.opacity(0.6))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
             }

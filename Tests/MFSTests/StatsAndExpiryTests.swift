@@ -18,6 +18,13 @@ final class StatsAndExpiryTests: XCTestCase {
         XCTAssertNil(GlucoseStats.compute(readings: [], low: 70, high: 180))
     }
 
+    func testA1CMethodsDiffer() throws {
+        XCTAssertEqual(A1CMethod.gmi.a1c(averageMgdl: 154), 3.31 + 0.02392 * 154, accuracy: 1e-9)
+        XCTAssertEqual(A1CMethod.adag.a1c(averageMgdl: 154), 7.0, accuracy: 0.01)
+        let s = try XCTUnwrap(GlucoseStats.compute(readings: readings([154, 154]), low: 70, high: 180, method: .adag))
+        XCTAssertEqual(s.predictedA1C, 7.0, accuracy: 0.01)
+    }
+
     func testDataGapAddsNoWeight() throws {
         let gap = [GlucoseReading(date: t0, milligramsPerDeciliter: 100),
                    GlucoseReading(date: t0.addingTimeInterval(300), milligramsPerDeciliter: 100),

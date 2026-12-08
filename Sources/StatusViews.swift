@@ -11,7 +11,7 @@ struct StatsSection: View {
     private var stats: GlucoseStats? {
         let since = Date().addingTimeInterval(-TimeInterval(hours) * 3600)
         return GlucoseStats.compute(readings: readings.filter { $0.date >= since },
-                                    low: store.settings.lowMgdl, high: store.settings.highMgdl)
+                                    low: store.settings.lowMgdl, high: store.settings.highMgdl, method: store.settings.a1cMethod)
     }
 
     private func percent(_ v: Double) -> String { "\(v.formatted(.number.precision(.fractionLength(1)))) %" }
@@ -20,12 +20,12 @@ struct StatsSection: View {
         Section {
             DisclosureGroup("Stats, last \(hours < 48 ? "\(hours) h" : "\(hours / 24) d")", isExpanded: $expanded) {
                 if let s = stats {
-                    LabeledContent("Predicted A1C", value: "\(s.predictedA1C.formatted(.number.precision(.fractionLength(1)))) %")
+                    LabeledContent("Predicted A1C (\(store.settings.a1cMethod == .gmi ? "GMI" : "ADAG"))", value: "\(s.predictedA1C.formatted(.number.precision(.fractionLength(1)))) %")
                     LabeledContent("Average glucose", value: "\(Int(s.averageMgdl.rounded())) mg/dl")
                     LabeledContent("Standard deviation", value: "\(Int(s.standardDeviationMgdl.rounded())) mg/dl")
                     LabeledContent("Below \(Int(store.settings.lowMgdl)) mg/dl", value: percent(s.percentBelow))
                     LabeledContent("Above \(Int(store.settings.highMgdl)) mg/dl", value: percent(s.percentAbove))
-                    Text("Predicted A1C is the glucose management indicator (3.31 + 0.02392 × average mg/dl). It estimates, and does not replace, a lab A1C. \(s.count) readings. Set the limits in the toolbar menu > Stats limits. Late meal dosing stats wait for missed meal detection.")
+                    Text("Predicted A1C = \(store.settings.a1cMethod.formula). It estimates, and does not replace, a lab A1C; choose the method in the toolbar menu > Stats limits. \(s.count) readings. Set the limits in the toolbar menu > Stats limits. Late meal dosing stats wait for missed meal detection.")
                         .font(.footnote).foregroundStyle(.secondary)
                 } else {
                     Text("No glucose readings in this range.").foregroundStyle(.secondary)
@@ -48,6 +48,15 @@ struct StatsSettingsView: View {
                     Stepper("Above: \(Int(store.settings.highMgdl)) mg/dl", value: $store.settings.highMgdl, in: 120...400, step: 5)
                 } footer: {
                     Text("Time below and above these limits is shown in the stats.")
+                }
+                Section {
+                    Picker("Method", selection: $store.settings.a1cMethod) {
+                        ForEach(A1CMethod.allCases) { Text($0.title).tag($0) }
+                    }
+                } header: {
+                    Text("Predicted A1C")
+                } footer: {
+                    Text("\(store.settings.a1cMethod.formula). The two methods give different numbers from the same average; see docs/A1C_ESTIMATES.md.")
                 }
             }
             .navigationTitle("Stats limits")

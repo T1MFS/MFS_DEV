@@ -1,9 +1,29 @@
 import Foundation
 
+/// Ways to turn an average sensor glucose into an A1C estimate. They differ, so the user picks; see docs/A1C_ESTIMATES.md.
+enum A1CMethod: String, Codable, CaseIterable, Identifiable {
+    /// Glucose management indicator, from sensor data (Bergenstal 2018).
+    case gmi
+    /// Estimated average glucose relation, from the ADAG study of meter and sensor data (Nathan 2008), inverted.
+    case adag
+
+    var id: String { rawValue }
+    var title: String { self == .gmi ? "GMI (CGM-based)" : "ADAG (eAG)" }
+    var formula: String { self == .gmi ? "3.31 + 0.02392 × average mg/dl" : "(average mg/dl + 46.7) / 28.7" }
+
+    func a1c(averageMgdl: Double) -> Double {
+        switch self {
+        case .gmi: return 3.31 + 0.02392 * averageMgdl
+        case .adag: return (averageMgdl + 46.7) / 28.7
+        }
+    }
+}
+
 /// User-set limits for the stats panel, in mg/dl.
 struct StatsSettings: Codable, Equatable {
     var lowMgdl: Double = 70
     var highMgdl: Double = 180
+    var a1cMethod: A1CMethod = .gmi
 }
 
 final class StatsSettingsStore: ObservableObject {
@@ -22,7 +42,6 @@ struct GlucoseStats: Equatable {
     let count: Int
     let averageMgdl: Double
     let standardDeviationMgdl: Double
-    /// Glucose management indicator, the A1C a sensor average predicts: 3.31 + 0.02392 x mean mg/dl (Bergenstal 2018).
     let predictedA1C: Double
     let percentBelow: Double
     let percentAbove: Double
@@ -31,7 +50,7 @@ struct GlucoseStats: Equatable {
 
     /// Each reading counts for the time until the next one (at most `maxGap`), so a sparse stretch is not over-weighted
     /// and a data gap adds nothing. nil when there are no readings.
-    static func compute(readings: [GlucoseReading], low: Double, high: Double, maxGap: TimeInterval = 30 * 60) -> GlucoseStats? {
+    static func compute(readings: [GlucoseReading], low: Double, high: Double, method: A1CMethod = .gmi, maxGap: TimeInterval = 30 * 60) -> GlucoseStats? {
         let sorted = readings.sorted { $0.date < $1.date }
         guard !sorted.isEmpty else { return nil }
         var weights: [Double] = []
@@ -47,6 +66,6 @@ struct GlucoseStats: Equatable {
         let below = zip(values, weights).filter { $0.0 < low }.map(\.1).reduce(0, +) / total * 100
         let above = zip(values, weights).filter { $0.0 > high }.map(\.1).reduce(0, +) / total * 100
         return GlucoseStats(count: sorted.count, averageMgdl: mean, standardDeviationMgdl: variance.squareRoot(),
-                            predictedA1C: 3.31 + 0.02392 * mean, percentBelow: below, percentAbove: above)
+                            predictedA1C: method.a1c(averageMgdl: mean), percentBelow: below, percentAbove: above)
     }
 }

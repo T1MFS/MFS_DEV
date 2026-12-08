@@ -124,7 +124,7 @@ Rebuild the bundle with `git clone https://github.com/openaps/oref0.git /tmp/ore
 
 ## Evaluate stats, series menu and device status
 
-Evaluate opens with a collapsing **Stats** section for the chart's range: predicted A1C (glucose management indicator, 3.31 + 0.02392 x average mg/dl), average glucose, standard deviation, and the percentage of time below and above limits you set in the toolbar menu > Stats limits. Readings are weighted by the time they cover, and data gaps over 30 minutes add nothing. Late meal dosing stats are not there yet; they depend on missed meal detection ([docs/MISSED_MEAL_DETECTION.md](docs/MISSED_MEAL_DETECTION.md)). The measurements you can plot now sit in a collapsing **Chart series** section.
+Evaluate opens with a collapsing **Stats** section for the chart's range: predicted A1C (GMI or ADAG, chosen in toolbar menu > Stats limits; see [docs/A1C_ESTIMATES.md](docs/A1C_ESTIMATES.md)), average glucose, standard deviation, and the percentage of time below and above limits you set in the toolbar menu > Stats limits. Readings are weighted by the time they cover, and data gaps over 30 minutes add nothing. Late meal dosing stats are not there yet; they depend on missed meal detection ([docs/MISSED_MEAL_DETECTION.md](docs/MISSED_MEAL_DETECTION.md)). The measurements you can plot now sit in a collapsing **Chart series** section.
 
 Manage starts with a small status strip: when the CGM expires (G7 from the sensor; Libre from its start plus a lifespan, 14 days by default), when the pod expires, and the insulin left once it is at or below a show level. Each turns red past the limits in the toolbar menu > Status limits (CGM 24 h, pod 8 h, insulin 20 u by default; the insulin row shows at 50 u).
 

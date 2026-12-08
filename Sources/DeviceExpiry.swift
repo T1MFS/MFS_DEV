@@ -35,9 +35,7 @@ enum DeviceExpiry {
         let seconds = date.timeIntervalSince(now)
         guard seconds > 0 else { return "expired" }
         let minutes = Int(seconds / 60)
-        if minutes < 60 { return "\(minutes) min" }
-        let hours = minutes / 60
-        return hours < 48 ? "\(hours) h \(minutes % 60) min" : "\(hours / 24) d \(hours % 24) h"
+        return String(format: "%d:%02d:%02d", minutes / 1440, minutes / 60 % 24, minutes % 60)
     }
 
     static func rows(cgmExpiresAt: Date?, libreStartedAt: Date? = nil, podExpiresAt: Date?, reservoirUnits: Double?, settings: ExpirySettings, now: Date = Date()) -> [DeviceStatusRow] {
